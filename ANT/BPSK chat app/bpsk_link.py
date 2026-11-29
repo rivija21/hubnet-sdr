@@ -71,17 +71,27 @@ FT_FILE_DATA = 0x4
 FT_FILE_END = 0x5
 FT_FILE_NACK = 0x6         # receiver -> sender: these fragments never arrived
 FT_FILE_DONE = 0x7         # receiver -> sender: file complete, here is the verdict
+# 0x8-0xA belong to bpsk_secure and never reach LinkState: they are unwrapped
+# (or consumed, for the handshake) before on_frame() is called.
+FT_SEALED = 0x8            # any link frame, encrypted and authenticated
+FT_HS_INIT = 0x9           # Noise KK handshake, message 1
+FT_HS_RESP = 0xA           # Noise KK handshake, message 2
 
 FT_NAME = {FT_IDLE: 'IDLE', FT_DATA: 'DATA', FT_ACK: 'ACK',
            FT_FILE_START: 'FILE_START', FT_FILE_DATA: 'FILE_DATA',
            FT_FILE_END: 'FILE_END', FT_FILE_NACK: 'FILE_NACK',
-           FT_FILE_DONE: 'FILE_DONE'}
+           FT_FILE_DONE: 'FILE_DONE', FT_SEALED: 'SEALED',
+           FT_HS_INIT: 'HS_INIT', FT_HS_RESP: 'HS_RESP'}
 
 # Bumped whenever the wire format or the file protocol changes. Printed in the
 # banner so both consoles show which build they are running - a mismatched pair
 # is otherwise indistinguishable from a bad radio link.
-REVISION = 'r5.2-stable'
+REVISION = 'r5.3-secure'
 WIRE_COMPAT = 'r5'      # bump only when the on-air format changes
+# With security on (the default) every frame but the IDLE filler is sealed and
+# only another r5.3 node holding a roster entry for us can talk to us. With
+# security off, r5.3 is on-air identical to r5 / r5.1 / r5.2.
+WIRE_COMPAT_SECURE = 'r5.3-sec'
 
 MAX_NACK_INDICES = 120     # fragment indices that fit in one NACK frame
 
@@ -103,6 +113,14 @@ _HDR = struct.Struct('!BBBBBBH')
 # even transmitted. Bias the model to under-produce - a small duty-cycle gap is
 # harmless, an unbounded queue is not.
 AIRTIME_MARGIN = 1.05
+
+# Longest a frame in flight is held, without spending retries, while there is
+# no secure session to send it on (see on_tick).
+HOLD_LIMIT = 15.0
+
+# Largest link payload build() accepts. MAX_PAYLOAD is what the link layer
+# puts in a frame; sealing (bpsk_secure) adds 35 bytes around it.
+MAX_FRAME_PAYLOAD = MAX_PAYLOAD + 64
 
 
 def _build_keystream(length=1024, seed=0xACE1):
@@ -148,6 +166,7 @@ HELP = (
     "  /sendfile <path>    segment and send a file\n"
     "  /stats              print link counters\n"
     "  /ping               send a one-word probe\n"
+    "  /secure             encryption status, key fingerprints\n"
     "  /help               this list"
 )
 
@@ -158,7 +177,7 @@ class BadFrame(Exception):
 
 def build(ftype, dst, src, seq, ack, payload=b'', flags=0, offset=0):
     """Serialise one link frame: clear offset byte, then scrambled body+CRC."""
-    if len(payload) > MAX_PAYLOAD:
+    if len(payload) > MAX_FRAME_PAYLOAD:
         raise ValueError('payload too long: %d' % len(payload))
     body = _HDR.pack(((VERSION & 0x0F) << 4) | (ftype & 0x0F),
                      dst & 0xFF, src & 0xFF, seq & 0xFF, ack & 0xFF,
@@ -347,6 +366,11 @@ class LinkState(object):
         self.peer_up = False
         self.rx_file = None
         self.rx_last = None      # verdict of the last completed inbound file
+        # Set by the application when bpsk_secure is in use: tx_gate() says
+        # whether a session exists (nothing is pumped until it does) and
+        # seal_overhead is the bytes sealing adds to every non-filler frame.
+        self.tx_gate = None
+        self.seal_overhead = 0
         self.tx_file = None
         self.max_file_rounds = 8
         self._idle_off = 0
@@ -368,14 +392,52 @@ class LinkState(object):
         """Seconds of RF this frame occupies, preamble/postamble included."""
         return AIRTIME_MARGIN * (self.overhead + frame_len) * 8.0 / self.sym_rate
 
+    def note_tx(self, frame_len, now):
+        """Account for a frame produced outside this state machine.
+
+        Handshake frames come from bpsk_secure. They occupy airtime like any
+        other; leaving them out of busy_until is exactly the kind of airtime
+        underestimate AIRTIME_MARGIN exists to prevent.
+        """
+        self.busy_until = max(self.busy_until, now) + self._airtime(frame_len)
+        self.stats['tx_frames'] += 1
+        self.stats['tx_bytes'] += frame_len
+
+    def reset_peer(self, src):
+        """The peer restarted: forget per-peer receive state from its old life.
+
+        Its sequence numbers begin again at 0. If our last-seen sequence from
+        it happened to be 0, its first new frame would be ACKed and discarded
+        as a duplicate (latent since r4).
+        """
+        out = []
+        self.last_rx_seq.pop(src, None)
+        rf = self.rx_file
+        if rf is not None and rf['src'] == src:
+            self.rx_file = None
+            self._evt(out, e='rx_file_abandoned', src=src, name=rf['name'],
+                      got=len(rf['frags']), total=rf['total'])
+        return out
+
+    def _ready(self, now):
+        return self.tx_gate is None or self.tx_gate(now)
+
+    def kick(self, now):
+        """Pump the queue now - e.g. the moment a secure session comes up."""
+        out = []
+        self._pump(out, now)
+        return out
+
     @staticmethod
     def _evt(out, **kw):
         out.append(('evt', kw))
 
-    def _tx(self, out, frame, now):
-        self.busy_until = max(self.busy_until, now) + self._airtime(len(frame))
+    def _tx(self, out, frame, now, sealed=True):
+        extra = self.seal_overhead if sealed else 0
+        self.busy_until = (max(self.busy_until, now)
+                           + self._airtime(len(frame) + extra))
         self.stats['tx_frames'] += 1
-        self.stats['tx_bytes'] += len(frame)
+        self.stats['tx_bytes'] += len(frame) + extra
         out.append(('tx', frame))
 
     def _enqueue(self, ftype, payload, label, mid=None, frag=None,
@@ -395,7 +457,7 @@ class LinkState(object):
 
     def _pump(self, out, now):
         """Start the next queued frame if the channel is not already busy."""
-        if self.pending is not None:
+        if self.pending is not None or not self._ready(now):
             return
         if self.txq_hi:
             item, bulk = self.txq_hi.popleft(), False
@@ -556,13 +618,22 @@ class LinkState(object):
 
     # --------------------------------------------------------------- inbound
     def on_rx(self, raw, now):
-        out = []
         try:
             frm = parse(raw)
         except BadFrame:
             self.stats['rx_bad'] += 1
-            return out
+            return []
         self.stats['rx_valid'] += 1
+        return self.on_frame(frm, now)
+
+    def on_frame(self, frm, now):
+        """Process one frame that has already been parsed and counted.
+
+        The entry point for bpsk_secure: it opens a sealed frame and hands
+        the original link frame here, so this state machine is identical with
+        and without encryption.
+        """
+        out = []
         if frm['dst'] not in (self.my_addr, BROADCAST):
             self.stats['rx_notme'] += 1
             return out
@@ -842,7 +913,19 @@ class LinkState(object):
         """Called periodically. Drives the retransmit timer and TX filler."""
         out = []
         pending = self.pending
+        if (pending is not None and now >= pending['deadline']
+                and not self._ready(now)):
+            # No secure session at the moment (the peer restarted, or a
+            # session expired). Retransmitting would be dropped unsealed, so
+            # hold the frame without spending a try - the handshake normally
+            # takes well under a second - but not for ever.
+            held = pending.setdefault('held_since', now)
+            if now - held < HOLD_LIMIT:
+                pending['deadline'] = now + self.ack_timeout
+            else:
+                pending['tries'] = self.max_retries + 1
         if pending is not None and now >= pending['deadline']:
+            pending.pop('held_since', None)
             if pending['tries'] > self.max_retries:
                 self.stats['dropped'] += 1
                 label = pending['label']
@@ -887,14 +970,16 @@ class LinkState(object):
             self.stats['idle_tx'] += 1
             self._idle_off = (self._idle_off + 1) & 0xFF
             self._tx(out, build(FT_IDLE, BROADCAST, self.my_addr, 0, 0,
-                                b'', 0, self._idle_off), now)
+                                b'', 0, self._idle_off), now, sealed=False)
 
         # Everything queued has gone out; the transfer is now waiting on the
         # peer's verdict. Without this the sender simply falls silent and never
         # learns whether the file arrived.
         tf = self.tx_file
         own_pending = self.pending is not None and self.pending.get('bulk')
-        if tf is not None and not self.txq and not own_pending:
+        if tf is not None and not self._ready(now):
+            tf['deadline'] = None           # the wait restarts with the session
+        elif tf is not None and not self.txq and not own_pending:
             if tf['deadline'] is None:
                 tf['deadline'] = now + 3.0
             elif now >= tf['deadline']:

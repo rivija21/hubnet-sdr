@@ -8,7 +8,9 @@ Layering
     bpsk_app.py           this file: envelope, chat model, receipts, server
         | ('tx', bytes) / ('evt', dict)
     bpsk_link.py          addressing, stop-and-wait ARQ, file segmentation
-        | PDU
+        | plaintext link frames
+    bpsk_secure.py        end-to-end encryption: Noise KK sessions, sealing
+        | sealed frames (PDU)
     GNU Radio flowgraph   BPSK modem, PlutoSDR
 
 Like bpsk_link, this module imports nothing from GNU Radio, so the whole
@@ -45,6 +47,7 @@ import time
 from collections import deque, OrderedDict
 
 import bpsk_link as link
+import bpsk_secure as secure
 
 APP_MAGIC = 0x9A
 APP_VERSION = 1
@@ -115,7 +118,8 @@ class ChatApp(object):
     def __init__(self, my_addr=1, peer_addr=2, nick=None, store_dir=None,
                  ack_timeout=0.5, max_retries=5, frag_size=256,
                  queue_ahead=0.03, sym_rate=250000.0, overhead=452,
-                 tx_freq=0.0, rx_freq=0.0):
+                 tx_freq=0.0, rx_freq=0.0, security=True, keys_dir=None,
+                 create_keys=False):
         self.store_dir = os.path.abspath(store_dir or 'chat_files')
         try:
             os.makedirs(self.store_dir, exist_ok=True)
@@ -128,6 +132,32 @@ class ChatApp(object):
         self.peer_nick = 'Node %d' % peer_addr
         self.tx_freq = float(tx_freq or 0.0)
         self.rx_freq = float(rx_freq or 0.0)
+
+        # End-to-end encryption (bpsk_secure). Fails CLOSED: if security was
+        # asked for and the keys cannot be loaded, this node transmits nothing
+        # but carrier filler rather than falling back to plaintext.
+        self.sec = None
+        self.sec_error = None
+        self.keys_dir = None
+        if security:
+            self.keys_dir = os.path.abspath(
+                keys_dir or os.path.join(os.path.dirname(self.store_dir),
+                                         'keys'))
+            try:
+                # create=False: keys are made deliberately with bpsk_keys.py,
+                # never as a side effect. GRC instantiates this block every
+                # time it validates the flowgraph, from whatever directory it
+                # was started in; auto-creating a key there left stray private
+                # keys around and a different identity per directory.
+                store = secure.KeyStore(self.keys_dir, my_addr,
+                                        create=create_keys)
+                self.sec = secure.SecureLink(my_addr, store, peers=[peer_addr])
+                self.link.seal_overhead = secure.SEAL_OVERHEAD
+                self.link.tx_gate = (
+                    lambda now: self.sec.ready(self.link.peer_addr, now))
+            except (secure.KeyError_, RuntimeError, OSError) as exc:
+                self.sec_error = str(exc)
+                self.link.tx_gate = lambda now: False
 
         self._lock = threading.RLock()
         self._cv = threading.Condition(self._lock)
@@ -327,7 +357,8 @@ class ChatApp(object):
             msg = self._add({'id': mid, 'dir': 'out', 'kind': 'text',
                              'nick': self.nick, 'addr': self.link.my_addr,
                              'text': text, 'state': 'queued', 'tries': 1,
-                             'frames': len(parts), 'acked': 0})
+                             'frames': len(parts), 'acked': 0,
+                             'secure': self.sec is not None})
             self._by_mid[mid] = msg
             frames = [pack_envelope(AT_TEXT, mid, i, len(parts), self.nick, p)
                       for i, p in enumerate(parts)]
@@ -342,6 +373,7 @@ class ChatApp(object):
             msg = self._add({'id': mid, 'dir': 'out', 'kind': 'file',
                              'nick': self.nick, 'addr': self.link.my_addr,
                              'state': 'queued', 'tries': 1,
+                             'secure': self.sec is not None,
                              'file': {'name': job['name'], 'mime': job['mime'],
                                       'size': job['size'],
                                       'url': '/file/' + token},
@@ -410,6 +442,10 @@ class ChatApp(object):
             # the radio thread and must return immediately.
             threading.Thread(target=self._sendfile_worker, args=(path,),
                              daemon=True, name='bpsk-sendfile').start()
+        elif cmd == '/secure':
+            for line in self._secure_report(now):
+                self._system(line)
+                out.append(('log', line))
         elif cmd in ('/stats', '/help', '/ping'):
             for action in self.link.on_user(text, now):
                 if action[0] == 'log':
@@ -424,6 +460,27 @@ class ChatApp(object):
                     out.append(action)
         else:
             self._system('unknown command %s' % cmd, 'warn')
+
+    def _secure_report(self, now):
+        if self.sec is None:
+            return ['security: %s' % ('ERROR - ' + self.sec_error
+                                      if self.sec_error else 'OFF')]
+        snap = self.sec.snapshot(now, self.link.peer_addr)
+        st = snap['stats']
+        age = snap['session_age']
+        return [
+            'security: %s with %d  (%s, %s backend)'
+            % (snap['state'], self.link.peer_addr, snap['suite'],
+               snap['backend']),
+            'my key   %s   peer key %s' % (snap['my_fp'],
+                                           snap['peer_fp'] or 'NOT IN ROSTER'),
+            'session  %s, %d established, network "%s"'
+            % ('%.0f s old' % age if age is not None else 'none',
+               snap['sessions'], snap['network']),
+            'sealed tx %d  opened rx %d  auth failures %d  replays %d  '
+            'unencrypted dropped %d  handshakes tx/rx %d/%d'
+            % (st['sealed_tx'], st['opened_rx'], st['auth_fail'],
+               st['replay'], st['plain_dropped'], st['hs_tx'], st['hs_rx'])]
 
     # ------------------------------------------------- radio-thread entries
     def on_console(self, text, now):
@@ -442,12 +499,44 @@ class ChatApp(object):
 
     def on_rx(self, raw, now):
         out = []
-        self._consume(out, self.link.on_rx(raw, now), now)
+        if self.sec is None and self.sec_error is None:
+            self._consume(out, self.link.on_rx(raw, now), now)
+            return out
+        try:
+            frm = link.parse(raw)
+        except link.BadFrame:
+            self.link.stats['rx_bad'] += 1
+            return out
+        self.link.stats['rx_valid'] += 1
+        if self.sec is not None:
+            self._sec_actions(out, self.sec.accept(frm, now), now)
+        elif frm['type'] == link.FT_IDLE and frm['dst'] == link.BROADCAST:
+            # Keys unusable: carrier presence only, nothing else is accepted.
+            self._consume(out, self.link.on_frame(frm, now), now)
         return out
+
+    def banner(self):
+        text = self.link.banner()
+        if self.sec is not None:
+            text += ('\nsecurity: ON  Noise_KK_25519_ChaChaPoly_SHA256 [%s]  '
+                     'my key %s  peer %d key %s  (keys in %s)'
+                     % (secure.C.BACKEND, self.sec.fingerprint(),
+                        self.link.peer_addr,
+                        self.sec.fingerprint(self.link.peer_addr)
+                        or 'NOT IN ROSTER', self.keys_dir))
+        elif self.sec_error is not None:
+            text += ('\nsecurity: ERROR - %s\nnothing will be transmitted '
+                     'until this is fixed (or set security=False)'
+                     % self.sec_error)
+        else:
+            text += '\nsecurity: OFF - frames are sent in the clear (r5 wire format)'
+        return text
 
     def on_tick(self, now):
         out = []
         self._drain_inbox(out, now)
+        if self.sec is not None:
+            self._sec_actions(out, self.sec.on_tick(now), now)
         self._consume(out, self.link.on_tick(now), now)
         self._start_next_file(out, now)
         self._sweep_rx_parts(now)
@@ -493,6 +582,15 @@ class ChatApp(object):
         """Split link-layer actions: frames go out, events update the model."""
         for kind, value in actions:
             if kind == 'tx':
+                if self.sec is not None:
+                    value = self.sec.protect(value, now)
+                    if value is None:
+                        continue            # no session: never sent in clear
+                elif self.sec_error is not None:
+                    frm = link.parse(value)
+                    if not (frm['type'] == link.FT_IDLE
+                            and frm['dst'] == link.BROADCAST):
+                        continue
                 out.append((kind, value))
             elif kind == 'log':
                 out.append((kind, value))
@@ -503,6 +601,49 @@ class ChatApp(object):
                         self._emit('log', line=line, t=round(stamp, 3))
             else:
                 self._on_link_event(out, value, now)
+
+    def _sec_actions(self, out, actions, now):
+        """Actions from SecureLink. Its 'tx' frames are already sealed."""
+        for kind, value in actions:
+            if kind == 'rx':
+                self._consume(out, self.link.on_frame(value, now), now)
+            elif kind == 'tx':
+                self.link.note_tx(len(value), now)
+                out.append(('tx', value))
+            elif kind == 'log':
+                self._consume(out, [('log', value)], now)
+            elif kind == 'evt':
+                self._on_sec_event(out, value, now)
+
+    def _on_sec_event(self, out, ev, now):
+        name = ev.get('e')
+        peer = ev.get('peer')
+        if name == 'sec_state':
+            state = ev.get('state')
+            with self._lock:
+                self._emit('security', state=state, peer=peer)
+                if state == 'secure':
+                    self._system('end-to-end encrypted with node %d - its '
+                                 'key fingerprint is %s. Compare it with '
+                                 '/secure on that node.' % (peer, ev.get('fp')))
+                elif state == 'handshaking' and self.sec.peers[peer].established:
+                    self._system('secure session with %d lost - re-keying; '
+                                 'messages wait until it is back' % peer, 'warn')
+                elif state == 'no-key':
+                    self._system('cannot encrypt to %d: its public key is not '
+                                 'in %s. Nothing is sent to it until it is '
+                                 'added (python3 bpsk_keys.py add ...).'
+                                 % (peer, os.path.join(self.keys_dir,
+                                                       'roster.json')),
+                                 'error')
+        elif name == 'sec_session':
+            self._consume(out, self.link.kick(now), now)
+        elif name == 'peer_restarted':
+            self._consume(out, self.link.reset_peer(peer), now)
+            with self._lock:
+                for key in [k for k in self._rx_parts if k[0] == peer]:
+                    del self._rx_parts[key]
+                self._system('peer %d restarted' % peer, 'warn')
 
     def _on_link_event(self, out, ev, now):
         name = ev.get('e')
@@ -640,7 +781,8 @@ class ChatApp(object):
                        'kind': 'text', 'nick': env['nick'] or ('Node %s' % src),
                        'addr': src, 'text': body.decode('utf-8', 'replace'),
                        'state': 'received',
-                       'frames': env['parts']})
+                       'frames': env['parts'],
+                       'secure': self.sec is not None})
 
     def _on_rx_file_start(self, ev, now):
         meta = {}
@@ -662,6 +804,7 @@ class ChatApp(object):
             msg = self._add({'id': 'rxf%d' % (self._event_seq + 1), 'dir': 'in',
                              'kind': 'file', 'nick': nick,
                              'addr': ev.get('src'), 'state': 'receiving',
+                             'secure': self.sec is not None,
                              'file': {'name': name, 'mime': mime,
                                       'size': ev.get('size', 0), 'url': None},
                              'progress': {'done': 0,
@@ -758,6 +901,10 @@ class ChatApp(object):
         s['radio'] = dict(self.radio)
         s['tx_freq'] = self.tx_freq
         s['rx_freq'] = self.rx_freq
+        if self.sec is not None:
+            s['security'] = self.sec.snapshot(now, self.link.peer_addr)
+        else:
+            s['security'] = {'enabled': False, 'error': self.sec_error}
         return s
 
     def state_payload(self):

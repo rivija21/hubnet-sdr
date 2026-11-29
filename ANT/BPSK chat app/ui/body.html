@@ -18,6 +18,10 @@
       <span class="peer-txt">
         <span class="peer-name" id="peerName">peer</span>
         <span class="peer-sub"><span class="led" id="led"></span><span id="peerState">no carrier</span> &middot; <span id="addrs">--</span></span>
+        <span class="sec off" id="sec" title="end-to-end encryption">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+          <span id="secText">not encrypted</span>
+        </span>
       </span>
     </div>
 
@@ -63,6 +67,7 @@
           <span><b>Shift+Enter</b> newline</span>
           <span><b>/nick</b> rename</span>
           <span><b>/stats</b> counters</span>
+          <span><b>/secure</b> keys</span>
           <span>drag, drop or paste to attach</span>
           <span class="cap" id="cap">frag 256 B &middot; ACK 0.50 s &middot; 5 retries &middot; 250 ksym/s</span>
         </div>
@@ -104,6 +109,22 @@
           <div class="kv"><span>payload tx / rx</span><span id="kBytes">0 / 0</span></div>
           <div class="kv"><span>uptime</span><span id="kUp">0 s</span></div>
           <div class="kv"><span>link build</span><span id="kRev">--</span></div>
+        </div>
+      </div>
+
+      <div class="pane">
+        <h2>Encryption <span id="secNow">--</span></h2>
+        <div class="kvs">
+          <div class="kv"><span>suite</span><span id="sSuite">--</span></div>
+          <div class="kv"><span>crypto backend</span><span id="sBackend">--</span></div>
+          <div class="kv"><span>my key</span><span id="sMine">--</span></div>
+          <div class="kv"><span>peer key</span><span id="sPeer">--</span></div>
+          <div class="kv"><span>session age</span><span id="sAge">--</span></div>
+          <div class="kv"><span>next rekey</span><span id="sRekey">--</span></div>
+          <div class="kv"><span>sessions set up</span><span id="sCount">0</span></div>
+          <div class="kv"><span>sealed tx / opened rx</span><span id="sFrames">0 / 0</span></div>
+          <div class="kv"><span>auth failures / replays</span><span id="sBad">0 / 0</span></div>
+          <div class="kv"><span>unencrypted refused</span><span id="sPlain">0</span></div>
         </div>
       </div>
 

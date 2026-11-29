@@ -7,8 +7,8 @@
 # GNU Radio Python Flow Graph
 # Title: BPSK Duplex Link (Pluto, FDD)
 # Author: Rivija Pesara (framing from Barry Duggan BPSK example)
-# Description: Full-duplex FDD BPSK link with addressing, stop-and-wait ARQ and a browser chat application layer (r5.2-stable)
-# GNU Radio version: 3.10.12.0
+# Description: Full-duplex FDD BPSK link with addressing, stop-and-wait ARQ and a browser chat application layer and end-to-end encryption (r5.3-secure)
+# GNU Radio version: 3.10.9.2
 
 from PyQt5 import Qt
 from gnuradio import qtgui
@@ -18,26 +18,24 @@ import pmt
 from gnuradio import digital
 from gnuradio import filter
 from gnuradio.filter import firdes
+from gnuradio import gr
+from gnuradio.fft import window
+import sys
+import signal
+from PyQt5 import Qt
+from argparse import ArgumentParser
+from gnuradio.eng_arg import eng_float, intx
+from gnuradio import eng_notation
 from gnuradio import gr, pdu
 from gnuradio import iio
 import bpsk_duplex_pluto_link_layer as link_layer  # embedded python block
 import sip
-import threading
-from gnuradio import gr
-from gnuradio.filter import firdes
-from gnuradio.fft import window
-import sys
-import signal
-from argparse import ArgumentParser
-from gnuradio.eng_arg import eng_float, intx
-from gnuradio import eng_notation
-
 
 
 
 class bpsk_duplex_pluto(gr.top_block, Qt.QWidget):
 
-    def __init__(self, http_port=8088, my_addr=1, nickname='Node A', peer_addr=2, rx_freq=910.2e6, tx_freq=905.2e6, uri='ip:192.168.1.10'):
+    def __init__(self, http_port=8088, keys_dir='keys', my_addr=1, nickname='Node A', peer_addr=2, rx_freq=910.2e6, security=1, tx_freq=905.2e6, uri='ip:192.168.1.10'):
         gr.top_block.__init__(self, "BPSK Duplex Link (Pluto, FDD)", catch_exceptions=False)
         Qt.QWidget.__init__(self)
         self.setWindowTitle("BPSK Duplex Link (Pluto, FDD)")
@@ -58,7 +56,7 @@ class bpsk_duplex_pluto(gr.top_block, Qt.QWidget):
         self.top_grid_layout = Qt.QGridLayout()
         self.top_layout.addLayout(self.top_grid_layout)
 
-        self.settings = Qt.QSettings("gnuradio/flowgraphs", "bpsk_duplex_pluto")
+        self.settings = Qt.QSettings("GNU Radio", "bpsk_duplex_pluto")
 
         try:
             geometry = self.settings.value("geometry")
@@ -66,16 +64,17 @@ class bpsk_duplex_pluto(gr.top_block, Qt.QWidget):
                 self.restoreGeometry(geometry)
         except BaseException as exc:
             print(f"Qt GUI: Could not restore geometry: {str(exc)}", file=sys.stderr)
-        self.flowgraph_started = threading.Event()
 
         ##################################################
         # Parameters
         ##################################################
         self.http_port = http_port
+        self.keys_dir = keys_dir
         self.my_addr = my_addr
         self.nickname = nickname
         self.peer_addr = peer_addr
         self.rx_freq = rx_freq
+        self.security = security
         self.tx_freq = tx_freq
         self.uri = uri
 
@@ -316,7 +315,7 @@ class bpsk_duplex_pluto(gr.top_block, Qt.QWidget):
             self.top_grid_layout.setColumnStretch(c, 1)
         self.pdu_tagged_stream_to_pdu_0 = pdu.tagged_stream_to_pdu(gr.types.byte_t, 'packet_len')
         self.pdu_pdu_to_tagged_stream_0 = pdu.pdu_to_tagged_stream(gr.types.byte_t, 'packet_len')
-        self.link_layer = link_layer.blk(my_addr=my_addr, peer_addr=peer_addr, ack_timeout=ack_timeout, max_retries=max_retries, frag_size=frag_size, queue_ahead=queue_ahead, sym_rate=samp_rate/sps, overhead=preamble_size+postamble_size+12, rx_dir=".", nickname=nickname, http_port=http_port, open_ui=True, tx_freq=tx_freq, rx_freq=rx_freq)
+        self.link_layer = link_layer.blk(my_addr=my_addr, peer_addr=peer_addr, ack_timeout=ack_timeout, max_retries=max_retries, frag_size=frag_size, queue_ahead=queue_ahead, sym_rate=samp_rate/sps, overhead=preamble_size+postamble_size+12, rx_dir=".", nickname=nickname, http_port=http_port, open_ui=True, tx_freq=tx_freq, rx_freq=rx_freq, security=security, keys_dir=keys_dir)
         self.iio_pluto_source_0 = iio.fmcomms2_source_fc32(uri if uri else iio.get_pluto_uri(), [True, True], 32768)
         self.iio_pluto_source_0.set_len_tag_key('')
         self.iio_pluto_source_0.set_frequency((int)(rx_freq))
@@ -348,7 +347,7 @@ class bpsk_duplex_pluto(gr.top_block, Qt.QWidget):
             32,
             [])
         self.digital_protocol_formatter_bb_0 = digital.protocol_formatter_bb(hdr, 'packet_len')
-        self.digital_fll_band_edge_cc_0 = digital.fll_band_edge_cc(sps, 0.35, 44, 0.03, False)
+        self.digital_fll_band_edge_cc_0 = digital.fll_band_edge_cc(sps, 0.35, 44, 0.03)
         self.digital_diff_decoder_bb_0 = digital.diff_decoder_bb(len(constel.points()), digital.DIFF_DIFFERENTIAL)
         self.digital_costas_loop_cc_0 = digital.costas_loop_cc((3.14/100), len(constel.points()), False)
         self.digital_correlate_access_code_xx_ts_0 = digital.correlate_access_code_bb_ts(digital.packet_utils.default_access_code,
@@ -407,7 +406,7 @@ class bpsk_duplex_pluto(gr.top_block, Qt.QWidget):
 
 
     def closeEvent(self, event):
-        self.settings = Qt.QSettings("gnuradio/flowgraphs", "bpsk_duplex_pluto")
+        self.settings = Qt.QSettings("GNU Radio", "bpsk_duplex_pluto")
         self.settings.setValue("geometry", self.saveGeometry())
         self.stop()
         self.wait()
@@ -419,18 +418,25 @@ class bpsk_duplex_pluto(gr.top_block, Qt.QWidget):
 
     def set_http_port(self, http_port):
         self.http_port = http_port
+        self.link_layer.http_port = self.http_port
 
-    def get_nickname(self):
-        return self.nickname
+    def get_keys_dir(self):
+        return self.keys_dir
 
-    def set_nickname(self, nickname):
-        self.nickname = nickname
+    def set_keys_dir(self, keys_dir):
+        self.keys_dir = keys_dir
 
     def get_my_addr(self):
         return self.my_addr
 
     def set_my_addr(self, my_addr):
         self.my_addr = my_addr
+
+    def get_nickname(self):
+        return self.nickname
+
+    def set_nickname(self, nickname):
+        self.nickname = nickname
 
     def get_peer_addr(self):
         return self.peer_addr
@@ -445,6 +451,12 @@ class bpsk_duplex_pluto(gr.top_block, Qt.QWidget):
         self.rx_freq = rx_freq
         self.iio_pluto_source_0.set_frequency((int)(self.rx_freq))
         self.qtgui_freq_sink_x_0.set_frequency_range(self.rx_freq, self.samp_rate)
+
+    def get_security(self):
+        return self.security
+
+    def set_security(self, security):
+        self.security = security
 
     def get_tx_freq(self):
         return self.tx_freq
@@ -527,7 +539,6 @@ class bpsk_duplex_pluto(gr.top_block, Qt.QWidget):
 
     def set_hdr(self, hdr):
         self.hdr = hdr
-        self.digital_protocol_formatter_bb_0.set_header_format(self.hdr)
 
     def get_frag_size(self):
         return self.frag_size
@@ -551,23 +562,29 @@ class bpsk_duplex_pluto(gr.top_block, Qt.QWidget):
 
 
 def argument_parser():
-    description = 'Full-duplex FDD BPSK link with addressing, stop-and-wait ARQ and a browser chat application layer'
+    description = 'Full-duplex FDD BPSK link with addressing, stop-and-wait ARQ and a browser chat application layer and end-to-end encryption (r5.3-secure)'
     parser = ArgumentParser(description=description)
     parser.add_argument(
         "--http-port", dest="http_port", type=intx, default=8088,
         help="Set Chat UI port [default=%(default)r]")
     parser.add_argument(
-        "--nickname", dest="nickname", type=str, default='Node A',
-        help="Set Chat nickname [default=%(default)r]")
+        "--keys-dir", dest="keys_dir", type=str, default='keys',
+        help="Set Key directory [default=%(default)r]")
     parser.add_argument(
         "--my-addr", dest="my_addr", type=intx, default=1,
         help="Set My address [default=%(default)r]")
+    parser.add_argument(
+        "--nickname", dest="nickname", type=str, default='Node A',
+        help="Set Chat nickname [default=%(default)r]")
     parser.add_argument(
         "--peer-addr", dest="peer_addr", type=intx, default=2,
         help="Set Peer address [default=%(default)r]")
     parser.add_argument(
         "--rx-freq", dest="rx_freq", type=eng_float, default=eng_notation.num_to_str(float(910.2e6)),
         help="Set RX carrier (Hz) [default=%(default)r]")
+    parser.add_argument(
+        "--security", dest="security", type=intx, default=1,
+        help="Set Encryption (1/0) [default=%(default)r]")
     parser.add_argument(
         "--tx-freq", dest="tx_freq", type=eng_float, default=eng_notation.num_to_str(float(905.2e6)),
         help="Set TX carrier (Hz) [default=%(default)r]")
@@ -583,10 +600,9 @@ def main(top_block_cls=bpsk_duplex_pluto, options=None):
 
     qapp = Qt.QApplication(sys.argv)
 
-    tb = top_block_cls(http_port=options.http_port, my_addr=options.my_addr, nickname=options.nickname, peer_addr=options.peer_addr, rx_freq=options.rx_freq, tx_freq=options.tx_freq, uri=options.uri)
+    tb = top_block_cls(http_port=options.http_port, keys_dir=options.keys_dir, my_addr=options.my_addr, nickname=options.nickname, peer_addr=options.peer_addr, rx_freq=options.rx_freq, security=options.security, tx_freq=options.tx_freq, uri=options.uri)
 
     tb.start()
-    tb.flowgraph_started.set()
 
     tb.show()
 

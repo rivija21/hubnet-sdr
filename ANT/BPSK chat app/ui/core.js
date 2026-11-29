@@ -147,6 +147,7 @@ function tailHTML(m){
 
   const st = STATE[m.state] || {icon:'', cls:'pending', title:m.state||''};
   h += '<div class="meta">';
+  if(m.secure) h += '<span class="badge sec" title="sealed end to end: ChaCha20-Poly1305, Noise KK session">E2E</span>';
   if(m.frames > 1) h += '<span class="badge">' + m.frames + ' frames</span>';
   if(m.tries > 1) h += '<span class="badge warn">retry &times;' + (m.tries-1) + '</span>';
   if(m.crc) h += '<span class="badge ' + (m.state === 'corrupt' ? 'bad' : 'ok') +
@@ -267,9 +268,48 @@ function applyStats(s){
         (s.ack_timeout||0).toFixed(2) + ' s · ' + (s.max_retries||0) +
         ' retries · ' + ((s.sym_rate||0)/1000).toFixed(0) + ' ksym/s');
 
+  applySecurity(s.security || {});
+
   S.tp.push([s.tx_bps||0, s.rx_bps||0]); if(S.tp.length > 150) S.tp.shift();
   S.snr.push(snr == null ? null : snr);   if(S.snr.length > 150) S.snr.shift();
   drawSparks();
+}
+
+const SEC_TEXT = {
+  secure:'end-to-end encrypted', handshaking:'securing link\u2026',
+  idle:'securing link\u2026', 'no-key':'peer key missing'
+};
+function dur(sec){
+  if(sec == null) return '--';
+  sec = Math.max(0, Math.floor(sec));
+  return sec < 120 ? sec + ' s' : Math.floor(sec/60) + ' min ' + (sec%60) + ' s';
+}
+function applySecurity(x){
+  const el = $('sec');
+  let cls = 'off', text = 'not encrypted', title = 'frames are sent in the clear (r5 wire format)';
+  if(x.error){
+    cls = 'bad'; text = 'key error';
+    title = x.error + ' - nothing is transmitted until this is fixed';
+  } else if(x.enabled){
+    cls = x.state === 'secure' ? 'on' : (x.state === 'no-key' ? 'bad' : 'wait');
+    text = SEC_TEXT[x.state] || x.state;
+    title = (x.suite || '') + '\npeer key ' + (x.peer_fp || 'NOT IN ROSTER') +
+            '\nmy key ' + (x.my_fp || '');
+  }
+  if(el){ el.className = 'sec ' + cls; el.title = title; }
+  set('secText', text);
+  const st = x.stats || {};
+  set('secNow', x.enabled ? (SEC_TEXT[x.state] || x.state) : (x.error ? 'key error' : 'off'));
+  set('sSuite', x.enabled ? 'Noise KK · X25519 · ChaCha20-Poly1305' : '--');
+  set('sBackend', x.backend || '--');
+  set('sMine', x.my_fp || '--');
+  set('sPeer', x.enabled ? (x.peer_fp || 'not in roster') : '--');
+  set('sAge', dur(x.session_age));
+  set('sRekey', dur(x.rekey_in));
+  set('sCount', x.sessions || 0);
+  set('sFrames', (st.sealed_tx||0) + ' / ' + (st.opened_rx||0));
+  set('sBad', (st.auth_fail||0) + ' / ' + (st.replay||0));
+  set('sPlain', st.plain_dropped||0);
 }
 
 function setPeer(up, nick, mine, theirs){
@@ -481,22 +521,23 @@ function startDemo(){
   const t = Date.now()/1000;
   [
     {id:'d1',dir:'sys',kind:'system',level:'info',ts:t-240,
-     text:'link up [r5.2-stable] · my_addr=1 peer_addr=2 · frag 256 B · ACK 0.50 s · 5 retries'},
+     text:'link up [r5.3-secure] · my_addr=1 peer_addr=2 · frag 256 B · ACK 0.50 s · 5 retries'},
     {id:'d2',dir:'sys',kind:'system',level:'info',ts:t-236,text:'peer 2 reachable'},
-    {id:'d3',dir:'in',kind:'text',nick:'Node B',addr:2,state:'received',ts:t-208,
+    {id:'d2b',dir:'sys',kind:'system',level:'info',ts:t-235,text:'end-to-end encrypted with node 2 - its key fingerprint is c07e 2b91 55a0 d3f6. Compare it with /secure on that node.'},
+    {id:'d3',dir:'in',kind:'text',nick:'Node B',addr:2,state:'received',ts:t-208,secure:true,
      text:'Receiver is locked. Constellation is two tight blobs at 45 dB Rx gain.'},
-    {id:'d4',dir:'out',kind:'text',nick:'Node A',addr:1,state:'delivered',tries:2,ts:t-190,
+    {id:'d4',dir:'out',kind:'text',nick:'Node A',addr:1,state:'delivered',tries:2,ts:t-190,secure:true,
      text:'Copy. Dropping Tx attenuation to 20 dB and sending the sweep from the bench run.'},
-    {id:'d5',dir:'out',kind:'file',nick:'Node A',addr:1,state:'delivered',ts:t-150,
+    {id:'d5',dir:'out',kind:'file',nick:'Node A',addr:1,state:'delivered',ts:t-150,secure:true,
      file:{name:'rx_spectrum_915MHz.png',mime:'image/png',size:41210,url:DEMO_IMAGE},
      progress:{done:162,total:162}},
-    {id:'d6',dir:'in',kind:'text',nick:'Node B',addr:2,state:'received',ts:t-96,
+    {id:'d6',dir:'in',kind:'text',nick:'Node B',addr:2,state:'received',ts:t-96,secure:true,
      text:'Got it - CRC matched on the first pass, three fragments needed a repair round.'},
-    {id:'d7',dir:'in',kind:'file',nick:'Node B',addr:2,state:'received',ts:t-60,
+    {id:'d7',dir:'in',kind:'file',nick:'Node B',addr:2,state:'received',ts:t-60,secure:true,
      crc:'2820d377',
      file:{name:'link_budget.csv',mime:'text/csv',size:2841,url:'#'},
      progress:{done:12,total:12}},
-    {id:'d8',dir:'out',kind:'file',nick:'Node A',addr:1,state:'sending',tries:2,ts:t-8,
+    {id:'d8',dir:'out',kind:'file',nick:'Node A',addr:1,state:'sending',tries:2,ts:t-8,secure:true,
      note:'retransmitting fragment 76',
      file:{name:'constellation_20dB.png',mime:'image/png',size:25027,url:null},
      progress:{done:78,total:99}}
@@ -522,8 +563,13 @@ function startDemo(){
       queued: (k%7===0)?3:0, backlog: 0.021 + 0.012*Math.abs(Math.sin(k/4)),
       pending: (k%7===0)?'file-frag 78':null,
       tx_payload_bytes: 68200+k*400, rx_payload_bytes: 30600+k*260,
-      uptime: 243+k, revision:'r5.2-stable', frag_size:256, ack_timeout:0.5,
-      max_retries:5, sym_rate:250000, tx_freq:905.2e6, rx_freq:910.2e6
+      uptime: 243+k, revision:'r5.3-secure', frag_size:256, ack_timeout:0.5,
+      max_retries:5, sym_rate:250000, tx_freq:905.2e6, rx_freq:910.2e6,
+      security:{enabled:true, state:'secure', backend:'pure-python',
+        suite:'Noise_KK_25519_ChaChaPoly_SHA256', my_fp:'3f1a 90c2 7d4e b815',
+        peer_fp:'c07e 2b91 55a0 d3f6', session_age: 143+k, rekey_in: 457-k,
+        sessions: 1, stats:{sealed_tx: 1902+k*3, opened_rx: 1744+k*3,
+        auth_fail: 0, replay: 0, plain_dropped: 0}}
     });
   }, 900);
 }

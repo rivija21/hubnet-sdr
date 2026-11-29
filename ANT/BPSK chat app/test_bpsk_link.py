@@ -7,6 +7,9 @@ text in both directions, an image transfer that loses fragments and has to be
 repaired, and the delivery receipts the UI draws on the chat bubbles.
 
     python3 test_bpsk_link.py
+
+The scenario runs twice: plaintext (r5 wire format) and with end-to-end
+encryption, so the protocol is shown to behave the same through the seal.
 """
 
 import os
@@ -19,9 +22,9 @@ import zlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import bpsk_app as app                                          # noqa: E402
+import bpsk_keys                                                # noqa: E402
 import bpsk_link as L                                           # noqa: E402
 
-random.seed(7)
 LOSS = 0.15          # fraction of frames the channel destroys
 PROP = 0.02          # one-way propagation + processing delay, seconds
 TICK = 0.010         # how often on_tick is driven, seconds
@@ -57,15 +60,29 @@ def make_png(width=64, height=64):
 
 
 def main():
+    for secure in (False, True):
+        print('\n=========== %s ===========' % ('ENCRYPTED (r5.3)' if secure
+                                               else 'PLAINTEXT (r5 wire format)'))
+        scenario(secure)
+    print('\n%s' % ('all checks passed' if not FAILURES
+                    else 'FAILED: ' + ', '.join(FAILURES)))
+    return 1 if FAILURES else 0
+
+
+def scenario(secure):
+    random.seed(7)
     tmp = tempfile.mkdtemp(prefix='bpsk_test_')
     a_dir, b_dir = os.path.join(tmp, 'a'), os.path.join(tmp, 'b')
+    ka, kb = os.path.join(tmp, 'keys_a'), os.path.join(tmp, 'keys_b')
+    if secure:
+        bpsk_keys.provision({1: ka, 2: kb})
 
     A = app.ChatApp(my_addr=1, peer_addr=2, nick='Node A', store_dir=a_dir,
                     ack_timeout=0.2, max_retries=8, frag_size=64,
-                    sym_rate=250000.0)
+                    sym_rate=250000.0, security=secure, keys_dir=ka)
     B = app.ChatApp(my_addr=2, peer_addr=1, nick='Node B', store_dir=b_dir,
                     ack_timeout=0.2, max_retries=8, frag_size=64,
-                    sym_rate=250000.0)
+                    sym_rate=250000.0, security=secure, keys_dir=kb)
     nodes = {1: A, 2: B}
 
     air = []                       # (deliver_time, dest_addr, frame)
@@ -162,9 +179,17 @@ def main():
     legacy = L.build(L.FT_DATA, 2, 1, 9, 0, b'plain r4 text', 0, 9)
     before = len(B.messages)
     B.on_rx(legacy, now[0])
-    check('an un-upgraded node still shows up in the transcript',
-          len(B.messages) > before
-          and any(m.get('legacy') for m in B.messages))
+    if not secure:
+        check('an un-upgraded node still shows up in the transcript',
+              len(B.messages) > before
+              and any(m.get('legacy') for m in B.messages))
+    else:
+        check('an unencrypted frame is refused when encryption is on',
+              len(B.messages) == before
+              and B.sec.stats['plain_dropped'] >= 1)
+        check('every message is marked end-to-end encrypted',
+              all(m.get('secure') for m in A.messages + B.messages
+                  if m.get('kind') in ('text', 'file')))
 
     print('\nA: %s' % A.link.stats_line(now[0]))
     print('B: %s' % B.link.stats_line(now[0]))
@@ -174,9 +199,6 @@ def main():
                                 s['per'], s['file_rounds']))
 
     shutil.rmtree(tmp, ignore_errors=True)
-    print('\n%s' % ('all checks passed' if not FAILURES
-                    else 'FAILED: ' + ', '.join(FAILURES)))
-    return 1 if FAILURES else 0
 
 
 def _json_ok(node):

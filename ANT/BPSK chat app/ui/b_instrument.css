@@ -200,3 +200,10 @@ aside:not(.open){display:none}
   .brand .sub{display:none}
 }
 @media(max-width:680px){#tLvl,#tPer,#tQ{display:none}}
+
+/* r5.3: encryption indicator, pane and message badge */
+.sec{display:inline-flex;align-items:center;gap:4px;margin-top:2px;align-self:flex-end;
+  font-family:var(--mono);font-size:9.5px;letter-spacing:.04em;white-space:nowrap}
+.sec svg{flex:none}
+.sec.on{color:var(--ok)} .sec.wait{color:var(--warn)} .sec.bad{color:var(--bad)} .sec.off{color:var(--bad)}
+.badge.sec{color:var(--ok);letter-spacing:.06em}

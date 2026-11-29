@@ -10,6 +10,11 @@ without occupying the hardware.
     python3 bpsk_offline_demo.py                 # 8% frame loss
     python3 bpsk_offline_demo.py --loss 0.25     # a deliberately bad channel
     python3 bpsk_offline_demo.py --loss 0        # a perfect one
+    python3 bpsk_offline_demo.py --insecure      # r5 plaintext wire format
+
+Encryption is on by default: both nodes get keys under <store>/keys_a and
+<store>/keys_b with a roster listing both. (On hardware each node generates
+its own key with bpsk_keys.py - a private key is never copied.)
 
 Then open http://127.0.0.1:8088/ and http://127.0.0.1:8089/ side by side.
 """
@@ -25,6 +30,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import bpsk_app as app                                          # noqa: E402
+import bpsk_keys                                                # noqa: E402
 
 
 def channel(nodes, loss, prop, stop):
@@ -64,16 +70,24 @@ def main():
                     help='port for node A; node B uses the next one')
     ap.add_argument('--store', default='demo_files',
                     help='where attachments are kept')
+    ap.add_argument('--insecure', action='store_true',
+                    help='no encryption (plain r5 wire format)')
     args = ap.parse_args()
+    keys_a = os.path.join(args.store, 'keys_a')
+    keys_b = os.path.join(args.store, 'keys_b')
+    if not args.insecure:
+        bpsk_keys.provision({1: keys_a, 2: keys_b}, network='offline-demo')
 
     a = app.ChatApp(my_addr=1, peer_addr=2, nick='Node A',
                     store_dir=os.path.join(args.store, 'a'),
                     frag_size=256, sym_rate=250000.0,
-                    tx_freq=905.2e6, rx_freq=910.2e6)
+                    tx_freq=905.2e6, rx_freq=910.2e6,
+                    security=not args.insecure, keys_dir=keys_a)
     b = app.ChatApp(my_addr=2, peer_addr=1, nick='Node B',
                     store_dir=os.path.join(args.store, 'b'),
                     frag_size=256, sym_rate=250000.0,
-                    tx_freq=910.2e6, rx_freq=905.2e6)
+                    tx_freq=910.2e6, rx_freq=905.2e6,
+                    security=not args.insecure, keys_dir=keys_b)
     nodes = {1: a, 2: b}
 
     servers = [app.serve(a, args.port)[0], app.serve(b, args.port + 1)[0]]
@@ -101,6 +115,7 @@ def main():
     print('node B  http://127.0.0.1:%d/' % (args.port + 1))
     print('channel: %.0f%% frame loss, %.0f ms delay. Ctrl-C to stop.'
           % (args.loss * 100, args.prop * 1000))
+    print(a.banner().splitlines()[-1])
     try:
         while True:
             time.sleep(0.5)

@@ -104,7 +104,7 @@ def main():
     port = 8231
     blk = shim.blk(my_addr=1, peer_addr=2, rx_dir=scratch,
                    nickname='Bench A', http_port=port, open_ui=False,
-                   tx_freq=905.2e6, rx_freq=910.2e6)
+                   tx_freq=905.2e6, rx_freq=910.2e6, security=False)
     check('protocol modules load next to the flowgraph', blk.app is not None,
           shim._load_error)
     check('the banner reaches the log port',
@@ -162,12 +162,44 @@ def main():
 
     blk.stop()
     time.sleep(0.4)
+    freed_port = port
     try:
         urllib.request.urlopen('http://127.0.0.1:%d/api/state' % port, timeout=1)
         freed = False
     except Exception:                                       # noqa: BLE001
         freed = True
     check('stop() releases the port so the flowgraph can restart', freed)
+
+    # ------------------------------------------------- with encryption on
+    import bpsk_keys
+    import bpsk_secure as S
+    keys = os.path.join(scratch, 'sec')
+    bpsk_keys.provision({1: os.path.join(keys, 'keys')})   # peer NOT in roster
+    sblk = shim.blk(my_addr=1, peer_addr=2, rx_dir=keys, nickname='Bench A',
+                    http_port=freed_port, open_ui=False, security=True,
+                    keys_dir='keys')
+    check('security is on by default and loads the keys',
+          sblk.app.sec is not None, sblk.app.sec_error or '')
+    sblk._ensure_running = lambda: None
+    sblk._on_tick(None)
+    sblk._on_chat(pmt.intern('must not leave in clear'))
+    sblk._on_tick(None)
+    sent = [L.parse(m.cdr.data) for n, m in sblk.published if n == 'tx_frame']
+    check('with no key for the peer, typed text is held, never sent in clear',
+          not any(b'must not leave' in f['payload'] for f in sent)
+          and all(f['type'] == L.FT_IDLE for f in sent),
+          '%d frames, types %s' % (len(sent), sorted({f['type'] for f in sent})))
+    check('the operator is told the peer key is missing',
+          any('not in' in m.get('text', '') for m in sblk.app.messages))
+    bpsk_keys.provision({1: os.path.join(keys, 'keys'),
+                         2: os.path.join(keys, 'peer')})
+    sblk.app.sec.keys.reload_roster()
+    sblk.app.sec.peers[2].next_try = 0.0
+    sblk._on_tick(None)
+    sent = [L.parse(m.cdr.data) for n, m in sblk.published if n == 'tx_frame']
+    check('once the roster has the peer, a Noise handshake goes out',
+          any(f['type'] == S.FT_HS_INIT for f in sent))
+    sblk.stop()
 
     shutil.rmtree(scratch, ignore_errors=True)
     print('\n%s' % ('all shim checks passed' if not FAILURES

@@ -52,6 +52,10 @@ class Sim(object):
                     sym_rate=250000.0, overhead=460)
         opts.update(kw)
         self.tmp = tempfile.mkdtemp(prefix='bpsk_reg_', dir=root)
+        # Plaintext: these scenarios drop frames by inspecting their type,
+        # which a sealed frame hides. LinkState sees identical frames either
+        # way; test_secure.py covers the encrypted path.
+        opts.setdefault('security', False)
         self.A = app.ChatApp(1, 2, 'A', os.path.join(self.tmp, 'a'), **opts)
         self.B = app.ChatApp(2, 1, 'B', os.path.join(self.tmp, 'b'), **opts)
         self.nodes = {1: self.A, 2: self.B}
@@ -317,7 +321,7 @@ def free_port():
 
 def t_http(root):
     print('\n--- local HTTP endpoint')
-    node = app.ChatApp(1, 2, 'A', os.path.join(root, 'http'))
+    node = app.ChatApp(1, 2, 'A', os.path.join(root, 'http'), security=False)
     port = free_port()
     srv, _ = app.serve(node, port)
     base = 'http://127.0.0.1:%d' % port

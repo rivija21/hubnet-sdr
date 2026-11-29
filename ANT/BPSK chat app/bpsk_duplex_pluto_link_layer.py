@@ -1,10 +1,17 @@
 """GNU Radio shim for the BPSK duplex link layer and chat application.
 
-Three files must sit in the same directory as the flowgraph:
+These files must sit in the same directory as the flowgraph:
 
     bpsk_link.py    framing, addressing, stop-and-wait ARQ, file segmentation
+    bpsk_secure.py  end-to-end encryption: Noise KK sessions, sealing
+    bpsk_crypto.py  ChaCha20-Poly1305 / X25519 (pure Python or 'cryptography')
     bpsk_app.py     chat model, delivery receipts, HTTP + SSE server
     chat_ui.html    the browser front end
+
+Encryption is on by default. Keys live in <rx_dir>/<keys_dir>: this node's
+private key and roster.json with every node's public key - set them up with
+bpsk_keys.py (see README). With security=False the node speaks the plain r5
+wire format.
 
 This block owns none of that logic. It converts PMT to bytes, drives the
 state machine, and measures the recovered constellation so the UI can show
@@ -69,9 +76,13 @@ def _load(name):
 _load_error = ''
 try:
     bpsk_link = _load('bpsk_link')
+    for _dep in ('bpsk_crypto', 'bpsk_secure'):
+        if bpsk_link is not None and _load(_dep) is None:
+            bpsk_link = None
     bpsk_app = _load('bpsk_app') if bpsk_link is not None else None
     if bpsk_app is None:
-        _load_error = 'bpsk_link.py / bpsk_app.py not found next to the flowgraph'
+        _load_error = ('bpsk_link.py / bpsk_crypto.py / bpsk_secure.py / '
+                       'bpsk_app.py not found next to the flowgraph')
 except Exception as _err:            # noqa: BLE001 - reported, never raised
     bpsk_link = bpsk_app = None
     _load_error = repr(_err)
@@ -112,7 +123,8 @@ class blk(gr.sync_block):
     def __init__(self, my_addr=1, peer_addr=2, ack_timeout=0.5, max_retries=5,
                  frag_size=256, queue_ahead=0.03, sym_rate=250000.0,
                  overhead=460, rx_dir='.', nickname='', http_port=8088,
-                 open_ui=True, tx_freq=0.0, rx_freq=0.0):
+                 open_ui=True, tx_freq=0.0, rx_freq=0.0, security=True,
+                 keys_dir='keys'):
         gr.sync_block.__init__(self, name='BPSK Chat Node',
                                in_sig=[np.complex64], out_sig=[])
         self.http_port = int(http_port)
@@ -123,14 +135,16 @@ class blk(gr.sync_block):
             print('[chat] ERROR: could not load the protocol modules: %s'
                   % _load_error, flush=True)
         else:
-            store = os.path.join(os.path.abspath(rx_dir or '.'), 'chat_files')
+            root = os.path.abspath(rx_dir or '.')
+            store = os.path.join(root, 'chat_files')
             self.app = bpsk_app.ChatApp(
                 my_addr=my_addr, peer_addr=peer_addr,
                 nick=(nickname or ('Node %d' % my_addr)), store_dir=store,
                 ack_timeout=ack_timeout, max_retries=max_retries,
                 frag_size=frag_size, queue_ahead=queue_ahead,
                 sym_rate=sym_rate, overhead=overhead,
-                tx_freq=tx_freq, rx_freq=rx_freq)
+                tx_freq=tx_freq, rx_freq=rx_freq, security=bool(security),
+                keys_dir=os.path.join(root, keys_dir or 'keys'))
             self.link = self.app.link
 
         for port in ('chat_in', 'rx_frame', 'tick'):
@@ -164,7 +178,7 @@ class blk(gr.sync_block):
         self._port_log = pmt.intern('log')
         self._port_tx = pmt.intern('tx_frame')
         if self.link is not None:
-            self._say(self.link.banner())
+            self._say(self.app.banner())
 
     # ------------------------------------------------------------ plumbing
     def _say(self, text):
