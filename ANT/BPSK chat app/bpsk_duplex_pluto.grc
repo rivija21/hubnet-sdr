@@ -1,30 +1,26 @@
 options:
   parameters:
+    alias: ''
     author: Rivija Pesara (framing from Barry Duggan BPSK example)
     catch_exceptions: 'False'
-    category: '[GRC Hier Blocks]'
-    cmake_opt: ''
     comment: ''
     copyright: ''
     description: Full-duplex FDD BPSK link with addressing, stop-and-wait ARQ and
       a browser chat application layer and end-to-end encryption (r5.3-secure)
-    gen_cmake: 'On'
     gen_linking: dynamic
     generate_options: qt_gui
+    generator_class_name: PythonQtGuiGenerator
+    generator_module: gnuradio.grc.workflows.python_qt_gui
     hier_block_src_path: '.:'
     id: bpsk_duplex_pluto
     max_nouts: '0'
     output_language: python
-    placement: (0,0)
     qt_qss_theme: ''
     realtime_scheduling: ''
     run: 'True'
     run_command: '{python} -u {filename}'
-    run_options: prompt
-    sizing_mode: fixed
     thread_safe_setters: ''
     title: BPSK Duplex Link (Pluto, FDD)
-    window_size: (1000,1000)
   states:
     bus_sink: false
     bus_source: false
@@ -103,30 +99,6 @@ blocks:
     coordinate: [200, 256.0]
     rotation: 0
     state: true
-- name: postamble_size
-  id: variable
-  parameters:
-    comment: ''
-    value: '64'
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate: [880, 152.0]
-    rotation: 0
-    state: enabled
-- name: preamble_size
-  id: variable
-  parameters:
-    comment: symbols of unmodulated run-in
-    value: '384'
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate: [1008, 32.0]
-    rotation: 0
-    state: enabled
 - name: queue_ahead
   id: variable
   parameters:
@@ -203,6 +175,23 @@ blocks:
     bus_source: false
     bus_structure: null
     coordinate: [512, 144.0]
+    rotation: 0
+    state: true
+- name: arq_window
+  id: parameter
+  parameters:
+    alias: ''
+    comment: Selective Repeat window, 1..64; 1 = stop-and-wait
+    hide: none
+    label: ARQ window (frames)
+    short_id: ''
+    type: intx
+    value: '32'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1568, 16.0]
     rotation: 0
     state: true
 - name: blocks_message_strobe_0
@@ -457,6 +446,7 @@ blocks:
     alias: ''
     comment: tracks XO offset between the two Plutos
     filter_size: '44'
+    improved_loop_filter: 'False'
     maxoutbuf: '0'
     minoutbuf: '0'
     rolloff: '0.35'
@@ -551,7 +541,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [1272, 184.0]
+    coordinate: [1232, 184.0]
     rotation: 0
     state: true
 - name: iio_pluto_sink_0
@@ -561,7 +551,7 @@ blocks:
     alias: ''
     attenuation1: tx_atten
     bandwidth: '1000000'
-    buffer_size: '8192'
+    buffer_size: tx_buffer
     comment: 'FDD: transmits on tx_freq while the source receives on rx_freq'
     cyclic: 'False'
     filter: ''
@@ -587,7 +577,7 @@ blocks:
     alias: ''
     bandwidth: '1000000'
     bbdc: 'True'
-    buffer_size: '32768'
+    buffer_size: rx_buffer
     comment: narrow BW rejects our own TX leakage 5 MHz away
     filter: ''
     filter_source: '''Auto'''
@@ -625,7 +615,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [1432, 160.0]
+    coordinate: [1464, 192.0]
     rotation: 0
     state: true
 - name: link_layer
@@ -633,7 +623,7 @@ blocks:
   parameters:
     _source_code: "\"\"\"GNU Radio shim for the BPSK duplex link layer and chat application.\n\
       \nThese files must sit in the same directory as the flowgraph:\n\n    bpsk_link.py\
-      \    framing, addressing, stop-and-wait ARQ, file segmentation\n    bpsk_secure.py\
+      \    framing, addressing, Selective Repeat ARQ, file segmentation\n    bpsk_secure.py\
       \  end-to-end encryption: Noise KK sessions, sealing\n    bpsk_crypto.py  ChaCha20-Poly1305\
       \ / X25519 (pure Python or 'cryptography')\n    bpsk_app.py     chat model,\
       \ delivery receipts, HTTP + SSE server\n    chat_ui.html    the browser front\
@@ -690,22 +680,23 @@ blocks:
       \                 frag_size=256, queue_ahead=0.03, sym_rate=250000.0,\n    \
       \             overhead=460, rx_dir='.', nickname='', http_port=8088,\n     \
       \            open_ui=True, tx_freq=0.0, rx_freq=0.0, security=True,\n      \
-      \           keys_dir='keys'):\n        gr.sync_block.__init__(self, name='BPSK\
-      \ Chat Node',\n                               in_sig=[np.complex64], out_sig=[])\n\
-      \        self.http_port = int(http_port)\n        self.open_ui = bool(open_ui)\n\
-      \        self.app = None\n        self.link = None\n        if bpsk_app is None:\n\
-      \            print('[chat] ERROR: could not load the protocol modules: %s'\n\
-      \                  % _load_error, flush=True)\n        else:\n            root\
-      \ = os.path.abspath(rx_dir or '.')\n            store = os.path.join(root, 'chat_files')\n\
-      \            self.app = bpsk_app.ChatApp(\n                my_addr=my_addr,\
-      \ peer_addr=peer_addr,\n                nick=(nickname or ('Node %d' % my_addr)),\
-      \ store_dir=store,\n                ack_timeout=ack_timeout, max_retries=max_retries,\n\
-      \                frag_size=frag_size, queue_ahead=queue_ahead,\n           \
-      \     sym_rate=sym_rate, overhead=overhead,\n                tx_freq=tx_freq,\
+      \           keys_dir='keys', window=32):\n        gr.sync_block.__init__(self,\
+      \ name='BPSK Chat Node',\n                               in_sig=[np.complex64],\
+      \ out_sig=[])\n        self.http_port = int(http_port)\n        self.open_ui\
+      \ = bool(open_ui)\n        self.app = None\n        self.link = None\n     \
+      \   if bpsk_app is None:\n            print('[chat] ERROR: could not load the\
+      \ protocol modules: %s'\n                  % _load_error, flush=True)\n    \
+      \    else:\n            root = os.path.abspath(rx_dir or '.')\n            store\
+      \ = os.path.join(root, 'chat_files')\n            self.app = bpsk_app.ChatApp(\n\
+      \                my_addr=my_addr, peer_addr=peer_addr,\n                nick=(nickname\
+      \ or ('Node %d' % my_addr)), store_dir=store,\n                ack_timeout=ack_timeout,\
+      \ max_retries=max_retries,\n                frag_size=frag_size, queue_ahead=queue_ahead,\n\
+      \                sym_rate=sym_rate, overhead=overhead,\n                tx_freq=tx_freq,\
       \ rx_freq=rx_freq, security=bool(security),\n                keys_dir=os.path.join(root,\
-      \ keys_dir or 'keys'))\n            self.link = self.app.link\n\n        for\
-      \ port in ('chat_in', 'rx_frame', 'tick'):\n            self.message_port_register_in(pmt.intern(port))\n\
-      \        for port in ('tx_frame', 'log'):\n            self.message_port_register_out(pmt.intern(port))\n\
+      \ keys_dir or 'keys'),\n                window=int(window))\n            self.link\
+      \ = self.app.link\n\n        for port in ('chat_in', 'rx_frame', 'tick'):\n\
+      \            self.message_port_register_in(pmt.intern(port))\n        for port\
+      \ in ('tx_frame', 'log'):\n            self.message_port_register_out(pmt.intern(port))\n\
       \        self.set_msg_handler(pmt.intern('chat_in'), self._on_chat)\n      \
       \  self.set_msg_handler(pmt.intern('rx_frame'), self._on_rx)\n        self.set_msg_handler(pmt.intern('tick'),\
       \ self._on_tick)\n\n        self._lock = threading.RLock()\n        self._last_strobe\
@@ -854,16 +845,18 @@ blocks:
     security: security
     sym_rate: samp_rate/sps
     tx_freq: tx_freq
+    window: arq_window
   states:
     _io_cache: '(''BPSK Chat Node'', ''blk'', [(''my_addr'', ''1''), (''peer_addr'',
       ''2''), (''ack_timeout'', ''0.5''), (''max_retries'', ''5''), (''frag_size'',
       ''256''), (''queue_ahead'', ''0.03''), (''sym_rate'', ''250000.0''), (''overhead'',
       ''460''), (''rx_dir'', "''.''"), (''nickname'', "''''"), (''http_port'', ''8088''),
       (''open_ui'', ''True''), (''tx_freq'', ''0.0''), (''rx_freq'', ''0.0''), (''security'',
-      ''True''), (''keys_dir'', "''keys''")], [(''0'', ''complex'', 1), (''tick'',
-      ''message'', 1), (''rx_frame'', ''message'', 1), (''chat_in'', ''message'',
-      1)], [(''log'', ''message'', 1), (''tx_frame'', ''message'', 1)], ''BPSK chat
-      node: ARQ link layer, application layer and browser UI.'', [''http_port'', ''open_ui''])'
+      ''True''), (''keys_dir'', "''keys''"), (''window'', ''32'')], [(''0'', ''complex'',
+      1), (''tick'', ''message'', 1), (''rx_frame'', ''message'', 1), (''chat_in'',
+      ''message'', 1)], [(''log'', ''message'', 1), (''tx_frame'', ''message'', 1)],
+      ''BPSK chat node: ARQ link layer, application layer and browser UI.'', [''http_port'',
+      ''open_ui''])'
     bus_sink: false
     bus_source: false
     bus_structure: null
@@ -879,7 +872,7 @@ blocks:
     label: My address
     short_id: ''
     type: intx
-    value: '1'
+    value: '2'
   states:
     bus_sink: false
     bus_source: false
@@ -901,7 +894,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [1048, 200.0]
+    coordinate: [1048, 168.0]
     rotation: 0
     state: true
 - name: pdu_pdu_to_tagged_stream_0
@@ -947,12 +940,47 @@ blocks:
     label: Peer address
     short_id: ''
     type: intx
-    value: '2'
+    value: '1'
   states:
     bus_sink: false
     bus_source: false
     bus_structure: null
     coordinate: [192, 24.0]
+    rotation: 0
+    state: true
+- name: postamble_size
+  id: parameter
+  parameters:
+    alias: ''
+    comment: bytes after every frame
+    hide: none
+    label: Postamble (bytes)
+    short_id: ''
+    type: intx
+    value: '64'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [880, 152.0]
+    rotation: 0
+    state: true
+- name: preamble_size
+  id: parameter
+  parameters:
+    alias: ''
+    comment: run-in bytes before every frame; the carrier is continuous, so 64 is
+      worth trying (r5.4)
+    hide: none
+    label: Preamble (bytes)
+    short_id: ''
+    type: intx
+    value: '384'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1008, 32.0]
     rotation: 0
     state: true
 - name: qtgui_const_sink_x_0
@@ -1344,6 +1372,23 @@ blocks:
     coordinate: [1144, 704.0]
     rotation: 0
     state: enabled
+- name: rx_buffer
+  id: parameter
+  parameters:
+    alias: ''
+    comment: smaller = lower latency, higher overflow risk
+    hide: none
+    label: Pluto RX buffer (samples)
+    short_id: ''
+    type: intx
+    value: '32768'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1752, 16.0]
+    rotation: 0
+    state: true
 - name: rx_freq
   id: parameter
   parameters:
@@ -1353,7 +1398,7 @@ blocks:
     label: RX carrier (Hz)
     short_id: ''
     type: eng_float
-    value: 910.2e6
+    value: 905.2e6
   states:
     bus_sink: false
     bus_source: false
@@ -1376,7 +1421,24 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [1200, 16.0]
+    coordinate: [1184, 16.0]
+    rotation: 0
+    state: true
+- name: tx_buffer
+  id: parameter
+  parameters:
+    alias: ''
+    comment: smaller = lower latency, higher underflow risk
+    hide: none
+    label: Pluto TX buffer (samples)
+    short_id: ''
+    type: intx
+    value: '8192'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1936, 16.0]
     rotation: 0
     state: true
 - name: tx_freq
@@ -1388,7 +1450,7 @@ blocks:
     label: TX carrier (Hz)
     short_id: ''
     type: eng_float
-    value: 905.2e6
+    value: 910.2e6
   states:
     bus_sink: false
     bus_source: false
@@ -1527,4 +1589,4 @@ connections:
 
 metadata:
   file_format: 1
-  grc_version: 3.10.9.2
+  grc_version: 3.10.12.0

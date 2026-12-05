@@ -119,7 +119,7 @@ class ChatApp(object):
                  ack_timeout=0.5, max_retries=5, frag_size=256,
                  queue_ahead=0.03, sym_rate=250000.0, overhead=452,
                  tx_freq=0.0, rx_freq=0.0, security=True, keys_dir=None,
-                 create_keys=False):
+                 create_keys=False, window=32):
         self.store_dir = os.path.abspath(store_dir or 'chat_files')
         try:
             os.makedirs(self.store_dir, exist_ok=True)
@@ -127,7 +127,8 @@ class ChatApp(object):
             self.store_dir = os.path.abspath('.')
         self.link = link.LinkState(my_addr, peer_addr, ack_timeout,
                                    max_retries, frag_size, queue_ahead,
-                                   sym_rate, overhead, rx_dir=self.store_dir)
+                                   sym_rate, overhead, rx_dir=self.store_dir,
+                                   window=window)
         self.nick = (nick or ('Node %d' % my_addr)).strip()[:32]
         self.peer_nick = 'Node %d' % peer_addr
         self.tx_freq = float(tx_freq or 0.0)

@@ -2,7 +2,7 @@
 
 These files must sit in the same directory as the flowgraph:
 
-    bpsk_link.py    framing, addressing, stop-and-wait ARQ, file segmentation
+    bpsk_link.py    framing, addressing, Selective Repeat ARQ, file segmentation
     bpsk_secure.py  end-to-end encryption: Noise KK sessions, sealing
     bpsk_crypto.py  ChaCha20-Poly1305 / X25519 (pure Python or 'cryptography')
     bpsk_app.py     chat model, delivery receipts, HTTP + SSE server
@@ -124,7 +124,7 @@ class blk(gr.sync_block):
                  frag_size=256, queue_ahead=0.03, sym_rate=250000.0,
                  overhead=460, rx_dir='.', nickname='', http_port=8088,
                  open_ui=True, tx_freq=0.0, rx_freq=0.0, security=True,
-                 keys_dir='keys'):
+                 keys_dir='keys', window=32):
         gr.sync_block.__init__(self, name='BPSK Chat Node',
                                in_sig=[np.complex64], out_sig=[])
         self.http_port = int(http_port)
@@ -144,7 +144,8 @@ class blk(gr.sync_block):
                 frag_size=frag_size, queue_ahead=queue_ahead,
                 sym_rate=sym_rate, overhead=overhead,
                 tx_freq=tx_freq, rx_freq=rx_freq, security=bool(security),
-                keys_dir=os.path.join(root, keys_dir or 'keys'))
+                keys_dir=os.path.join(root, keys_dir or 'keys'),
+                window=int(window))
             self.link = self.app.link
 
         for port in ('chat_in', 'rx_frame', 'tick'):

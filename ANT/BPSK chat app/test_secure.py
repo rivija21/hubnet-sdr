@@ -333,8 +333,9 @@ def t_restart(root):
     net.run(5, until=lambda n: n.secure(1, 2))
     m = net.nodes[2].submit('text', text='before restart')
     net.run(5, until=lambda n: state(n.nodes[2], m) == 'delivered')
-    # Force the latent r4 duplicate case: A last saw sequence 0 from B.
-    net.nodes[1].link.last_rx_seq[2] = 0
+    # Make A's receive window for B point somewhere B's fresh numbering
+    # (starting at 0) would look like old frames - the restart hazard.
+    net.nodes[1].link.rx[2]['base'] = 10
     net.nodes[2] = net.make(2)                  # same keys, fresh process
     m2 = net.nodes[2].submit('text', text='after restart')
     ok = net.run(20, until=lambda n: state(n.nodes[2], m2) == 'delivered')
@@ -350,7 +351,7 @@ def t_restart(root):
 def t_rekey(root):
     print('\n--- rekeying under load (forward secrecy in practice)')
     saved = S.REKEY_AFTER
-    S.REKEY_AFTER = 4.0
+    S.REKEY_AFTER = 1.0
     try:
         net = Net(root, loss=0.05)
         data = os.urandom(60000)

@@ -329,7 +329,9 @@ aside:not(.open){display:none}
           <div class="kv"><span>tx backlog</span><span id="kBk">0 ms</span></div>
           <div class="kv"><span>idle filler tx / rx</span><span id="kIdle">0 / 0</span></div>
           <div class="kv"><span>file repair rounds</span><span id="kRounds">0</span></div>
-          <div class="kv"><span>in flight</span><span id="kPend">idle</span></div>
+          <div class="kv"><span>ARQ window / in flight</span><span id="kWin">-- / 0</span></div>
+          <div class="kv"><span>oldest unacked</span><span id="kPend">idle</span></div>
+          <div class="kv"><span>fast retx / skipped</span><span id="kFast">0 / 0</span></div>
           <div class="kv"><span>payload tx / rx</span><span id="kBytes">0 / 0</span></div>
           <div class="kv"><span>uptime</span><span id="kUp">0 s</span></div>
           <div class="kv"><span>link build</span><span id="kRev">--</span></div>
@@ -619,6 +621,9 @@ function applyStats(s){
   set('kIdle', (s.idle_tx||0) + ' / ' + (s.idle_rx||0));
   set('kRounds', s.file_rounds||0);
   set('kPend', s.pending || 'idle');
+  set('kWin', (s.window == null ? '--' : (s.window > 1 ? 'SR ' + s.window : 'stop-and-wait'))
+              + ' / ' + (s.inflight || 0));
+  set('kFast', (s.fast_retx || 0) + ' / ' + (s.rx_skipped || 0));
   set('kBytes', bytes(s.tx_payload_bytes) + ' / ' + bytes(s.rx_payload_bytes));
   set('kUp', Math.floor(s.uptime||0) + ' s');
   set('kRev', s.revision || '--');
@@ -885,7 +890,7 @@ function startDemo(){
   const t = Date.now()/1000;
   [
     {id:'d1',dir:'sys',kind:'system',level:'info',ts:t-240,
-     text:'link up [r5.3-secure] · my_addr=1 peer_addr=2 · frag 256 B · ACK 0.50 s · 5 retries'},
+     text:'link up [r5.4-sr] · my_addr=1 peer_addr=2 · frag 256 B · ACK 0.50 s · 5 retries'},
     {id:'d2',dir:'sys',kind:'system',level:'info',ts:t-236,text:'peer 2 reachable'},
     {id:'d2b',dir:'sys',kind:'system',level:'info',ts:t-235,text:'end-to-end encrypted with node 2 - its key fingerprint is c07e 2b91 55a0 d3f6. Compare it with /secure on that node.'},
     {id:'d3',dir:'in',kind:'text',nick:'Node B',addr:2,state:'received',ts:t-208,secure:true,
@@ -927,7 +932,8 @@ function startDemo(){
       queued: (k%7===0)?3:0, backlog: 0.021 + 0.012*Math.abs(Math.sin(k/4)),
       pending: (k%7===0)?'file-frag 78':null,
       tx_payload_bytes: 68200+k*400, rx_payload_bytes: 30600+k*260,
-      uptime: 243+k, revision:'r5.3-secure', frag_size:256, ack_timeout:0.5,
+      uptime: 243+k, revision:'r5.4-sr', window: 32, inflight: (k%7===0)?9:3,
+      fast_retx: 20+((k/6)|0), rx_skipped: 0, frag_size:256, ack_timeout:0.5,
       max_retries:5, sym_rate:250000, tx_freq:905.2e6, rx_freq:910.2e6,
       security:{enabled:true, state:'secure', backend:'pure-python',
         suite:'Noise_KK_25519_ChaChaPoly_SHA256', my_fp:'3f1a 90c2 7d4e b815',

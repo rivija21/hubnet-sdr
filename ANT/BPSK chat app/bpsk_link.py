@@ -52,9 +52,10 @@ text by bpsk_app.
 """
 
 import os
+import random
 import struct
 import zlib
-from collections import deque
+from collections import OrderedDict, deque
 
 VERSION = 1
 HDR_LEN = 8
@@ -86,16 +87,27 @@ FT_NAME = {FT_IDLE: 'IDLE', FT_DATA: 'DATA', FT_ACK: 'ACK',
 # Bumped whenever the wire format or the file protocol changes. Printed in the
 # banner so both consoles show which build they are running - a mismatched pair
 # is otherwise indistinguishable from a bad radio link.
-REVISION = 'r5.3-secure'
-WIRE_COMPAT = 'r5'      # bump only when the on-air format changes
+REVISION = 'r5.4-sr'
+WIRE_COMPAT = 'r5.4'    # bump only when the on-air format changes
 # With security on (the default) every frame but the IDLE filler is sealed and
 # only another r5.3 node holding a roster entry for us can talk to us. With
 # security off, r5.3 is on-air identical to r5 / r5.1 / r5.2.
-WIRE_COMPAT_SECURE = 'r5.3-sec'
+WIRE_COMPAT_SECURE = 'r5.4-sec'
 
 MAX_NACK_INDICES = 120     # fragment indices that fit in one NACK frame
 
 FLAG_RETRY = 0x01
+FLAG_SYNC = 0x02           # unicast IDLE carrying the sender's window base
+EPOCH_SHIFT = 2            # flags bits 2-7: sender epoch, random per start-up
+
+# --- Selective Repeat (r5.4) ------------------------------------------------
+# Sequence numbers stay 8-bit. A receiver treats (seq - base) mod 256 < HALF
+# as new and the rest as old, which is correct for any send window up to
+# HALF; MAX_WINDOW leaves the other half for ACK lag and base resync.
+SEQ_MOD = 256
+HALF = 128
+MAX_WINDOW = 64
+SACK_BITS = 127            # SACK bitmap: bit i = seq base+1+i received
 
 # Marks a FILE_START payload as carrying the r5 layout (length-prefixed name
 # followed by an application metadata blob) rather than the r4 layout, where
@@ -337,7 +349,7 @@ class LinkState(object):
 
     def __init__(self, my_addr=1, peer_addr=2, ack_timeout=0.5, max_retries=5,
                  frag_size=256, queue_ahead=0.03, sym_rate=250000.0,
-                 overhead=452, rx_dir='.'):
+                 overhead=452, rx_dir='.', window=32, ack_gap=0.03):
         self.my_addr = int(my_addr) & 0xFF
         self.peer_addr = int(peer_addr) & 0xFF
         self.ack_timeout = float(ack_timeout)
@@ -358,9 +370,24 @@ class LinkState(object):
         # for the whole upload (measured: 114 s behind a 200 kB file).
         self.txq = deque()
         self.txq_hi = deque()
-        self.pending = None
+
+        # Selective Repeat state. outq: frames sent and not yet acknowledged,
+        # oldest first, seq -> entry. Its first key is the window base, which
+        # every data frame carries in its header 'ack' byte so the receiver can
+        # skip a frame the sender has given up on.
+        self.window = max(1, min(int(window), MAX_WINDOW))
+        self.ack_gap = float(ack_gap)
+        self.outq = OrderedDict()
         self.tx_seq = 0
-        self.last_rx_seq = {}
+        self._txno = 0              # transmission counter, for fast retransmit
+        self.epoch = random.randint(1, 63)
+        self._sync_left = 0         # base-sync frames still to send
+        self._sync_next = 0.0
+        # Receiver state per source: base (next seq to deliver), buf (frames
+        # held until the gap before them fills), epoch (sender's start-up id).
+        self.rx = {}
+        self._ack_due = {}
+        self._ack_last = {}
         self.busy_until = 0.0
         self.peer_seen = 0.0
         self.peer_up = False
@@ -379,14 +406,17 @@ class LinkState(object):
                           rx_valid=0, rx_bad=0, rx_notme=0, rx_dup=0,
                           ack_tx=0, ack_rx=0, idle_tx=0, idle_rx=0,
                           frag_lost=0, file_rounds=0,
-                          rx_payload_bytes=0, tx_payload_bytes=0)
+                          rx_payload_bytes=0, tx_payload_bytes=0,
+                          fast_retx=0, rx_skipped=0, rx_resync=0, rx_legacy=0)
 
     # ------------------------------------------------------------------ util
     def banner(self):
         return ('link up [%s]: my_addr=%d peer_addr=%d  frag=%dB  '
-                'ack_timeout=%.2fs retries=%d\n%s'
+                'ack_timeout=%.2fs retries=%d  ARQ=%s\n%s'
                 % (REVISION, self.my_addr, self.peer_addr, self.frag_size,
-                   self.ack_timeout, self.max_retries, HELP))
+                   self.ack_timeout, self.max_retries,
+                   'selective-repeat window %d' % self.window
+                   if self.window > 1 else 'stop-and-wait (window 1)', HELP))
 
     def _airtime(self, frame_len):
         """Seconds of RF this frame occupies, preamble/postamble included."""
@@ -411,7 +441,8 @@ class LinkState(object):
         as a duplicate (latent since r4).
         """
         out = []
-        self.last_rx_seq.pop(src, None)
+        self.rx.pop(src, None)
+        self._ack_due.pop(src, None)
         rf = self.rx_file
         if rf is not None and rf['src'] == src:
             self.rx_file = None
@@ -455,29 +486,97 @@ class LinkState(object):
     def queued(self):
         return len(self.txq_hi) + len(self.txq)
 
+    def send_base(self):
+        """Oldest unacknowledged sequence number (next_seq if none)."""
+        return next(iter(self.outq)) if self.outq else self.tx_seq
+
+    def _pump_ahead(self):
+        """How much modelled airtime may sit queued in front of the radio.
+
+        Two data frames: enough to keep the channel full between 10 ms ticks,
+        little enough that an ACK we owe the peer is never stuck behind a
+        whole window of our own data.
+        """
+        frame = self._airtime(1 + HDR_LEN + self.frag_size + CRC_LEN
+                              + self.seal_overhead)
+        return max(self.queue_ahead, 2.0 * frame)
+
     def _pump(self, out, now):
-        """Start the next queued frame if the channel is not already busy."""
-        if self.pending is not None or not self._ready(now):
+        """Send queued frames while the window and the radio have room."""
+        if not self._ready(now):
             return
-        if self.txq_hi:
-            item, bulk = self.txq_hi.popleft(), False
-        elif self.txq:
-            item, bulk = self.txq.popleft(), True
+        ahead = self._pump_ahead()
+        while (self.busy_until - now) < ahead:
+            if ((self.tx_seq - self.send_base()) % SEQ_MOD) >= self.window:
+                return                                  # window full
+            if self.txq_hi:
+                item, bulk = self.txq_hi.popleft(), False
+            elif self.txq:
+                item, bulk = self.txq.popleft(), True
+            else:
+                return
+            entry = dict(item, seq=self.tx_seq, tries=1, bulk=bulk)
+            self.tx_seq = (self.tx_seq + 1) % SEQ_MOD
+            self.outq[entry['seq']] = entry
+            self._send_entry(out, entry, now)
+            self.stats['tx_payload_bytes'] += len(item['payload'])
+            if item['mid'] is not None:
+                self._evt(out, e='tx_state', mid=item['mid'], state='sent',
+                          tries=1, frag=item['frag'], queued=self.queued())
+
+    def _flags(self, extra=0):
+        return extra | (self.epoch << EPOCH_SHIFT)
+
+    def _send_entry(self, out, entry, now):
+        """(Re)transmit one window entry. Every copy carries the window base."""
+        retry = entry['tries'] > 1
+        self._tx(out, build(entry['ftype'], self.peer_addr, self.my_addr,
+                            entry['seq'], self.send_base(), entry['payload'],
+                            self._flags(FLAG_RETRY if retry else 0),
+                            entry['seq'] + 37 * entry['tries']), now)
+        entry['txno'] = self._txno
+        self._txno += 1
+        # busy_until is now the modelled instant this copy leaves the antenna.
+        # Timing the ACK from there makes the timers immune to however deep the
+        # transmit queue is; ack_gap allows for the receiver batching its SACK.
+        entry['deadline'] = self.busy_until + self.ack_timeout + self.ack_gap
+
+    def _retransmit(self, out, entry, now, fast=False):
+        entry['tries'] += 1
+        self.stats['retx'] += 1
+        if fast:
+            self.stats['fast_retx'] += 1
+        self._send_entry(out, entry, now)
+        if entry['mid'] is not None:
+            self._evt(out, e='tx_state', mid=entry['mid'], state='retry',
+                      tries=entry['tries'], frag=entry['frag'],
+                      queued=self.queued())
+
+    def _abandon(self, out, entry, now):
+        """Give up on one frame after max_retries: the old drop path."""
+        self.outq.pop(entry['seq'], None)
+        self.stats['dropped'] += 1
+        # The receiver may be holding later frames behind this gap; tell it
+        # the window moved (also carried by every later data frame).
+        self._sync_left, self._sync_next = 3, now
+        label = entry['label']
+        if entry['mid'] is not None:
+            self._evt(out, e='tx_state', mid=entry['mid'], state='failed',
+                      tries=entry['tries'], frag=entry['frag'],
+                      queued=self.queued())
+        if label.startswith('file-frag'):
+            # Recoverable: the receiver will name it in its NACK. Counted
+            # rather than logged, so one bad patch of channel does not bury
+            # the console.
+            self.stats['frag_lost'] += 1
+        elif label == 'file-start' and self.tx_file is not None:
+            # The very first frame is the one that gives the receiver its file
+            # context, so losing it makes every fragment behind it
+            # undeliverable. Restart the transfer rather than abandon it.
+            self._restart_file(out)
         else:
-            return
-        self._tx(out, build(item['ftype'], self.peer_addr, self.my_addr,
-                            self.tx_seq, 0, item['payload'], 0, self.tx_seq),
-                 now)
-        self.stats['tx_payload_bytes'] += len(item['payload'])
-        # busy_until is now the modelled instant this frame leaves the antenna.
-        # Timing the ACK from here rather than from now makes the ARQ immune to
-        # however deep the transmit queue happens to be.
-        self.pending = dict(item, seq=self.tx_seq,
-                            deadline=self.busy_until + self.ack_timeout,
-                            tries=1, bulk=bulk)
-        if item['mid'] is not None:
-            self._evt(out, e='tx_state', mid=item['mid'], state='sent',
-                      tries=1, frag=item['frag'], queued=self.queued())
+            out.append(('log', 'dropped after %d attempts: %s'
+                        % (entry['tries'], label)))
 
     def stats_line(self, now=None):
         s = self.stats
@@ -506,7 +605,14 @@ class LinkState(object):
         s['peer_up'] = self.peer_up
         s['peer_addr'] = self.peer_addr
         s['my_addr'] = self.my_addr
-        s['pending'] = self.pending['label'] if self.pending else None
+        if self.outq:
+            first = next(iter(self.outq.values()))
+            s['pending'] = first['label'] + (' +%d' % (len(self.outq) - 1)
+                                             if len(self.outq) > 1 else '')
+        else:
+            s['pending'] = None
+        s['window'] = self.window
+        s['inflight'] = len(self.outq)
         s['revision'] = REVISION
         s['sym_rate'] = self.sym_rate
         s['frag_size'] = self.frag_size
@@ -646,33 +752,161 @@ class LinkState(object):
         ftype = frm['type']
         if ftype == FT_IDLE:
             self.stats['idle_rx'] += 1
+            # Only a UNICAST idle may move the window: broadcast filler is
+            # unauthenticated even with encryption on, and a forged base would
+            # make us skip frames and then acknowledge them as old.
+            if (frm['dst'] == self.my_addr and frm['flags'] & FLAG_SYNC
+                    and frm['flags'] >> EPOCH_SHIFT):
+                st = self.rx.get(frm['src'])
+                if st is not None:
+                    self._check_epoch(out, frm, st)
+                    self._advance(out, frm['src'], st, frm['ack'], now)
             return out
 
         if ftype == FT_ACK:
             self.stats['ack_rx'] += 1
-            if self.pending is not None and frm['ack'] == self.pending['seq']:
-                done = self.pending
-                self.pending = None
-                self.tx_seq = (self.tx_seq + 1) & 0xFF
-                self._on_acked(out, done)
-                self._pump(out, now)
+            self._on_sack(out, frm, now)
             return out
 
-        # Any data-bearing frame is acknowledged immediately, duplicates
-        # included - a duplicate means our previous ACK was lost.
-        self._tx(out, build(FT_ACK, frm['src'], self.my_addr, 0, frm['seq'],
-                            b'', 0, frm['seq']), now)
-        self.stats['ack_tx'] += 1
-        if self.last_rx_seq.get(frm['src']) == frm['seq']:
-            self.stats['rx_dup'] += 1
+        # A data-bearing frame: Selective Repeat receive.
+        src = frm['src']
+        if not frm['flags'] >> EPOCH_SHIFT:
+            # Epoch 0 is never generated by r5.4: this is an r5.3-or-older
+            # node (stop-and-wait, no window base). Ignore it rather than let
+            # it reset a live receive window.
+            self.stats['rx_legacy'] += 1
+            if self.stats['rx_legacy'] == 1:
+                out.append(('log', 'ignoring frames from %d: it runs r5.3 or '
+                                   'older (no Selective Repeat)' % src))
             return out
-        # Counted AFTER the duplicate check: a duplicate is not goodput, and
-        # counting it here inflated the reported RX rate by the duplicate rate.
-        self.stats['rx_payload_bytes'] += len(frm['payload'])
-        self.last_rx_seq[frm['src']] = frm['seq']
-        self._deliver(out, frm, now)
+        st = self.rx.get(src)
+        if st is None:
+            # First frame from this sender: start at its window base.
+            st = self.rx[src] = {'base': frm['ack'], 'buf': {},
+                                 'epoch': frm['flags'] >> EPOCH_SHIFT}
+        self._check_epoch(out, frm, st)
+        self._advance(out, src, st, frm['ack'], now)
+        seq = frm['seq']
+        if (seq - st['base']) % SEQ_MOD < HALF and seq not in st['buf']:
+            st['buf'][seq] = frm
+            self._release(out, st, now)
+        else:
+            # Old, or already buffered: our SACK for it was lost.
+            self.stats['rx_dup'] += 1
+        self._ack_due[src] = True
+        self._flush_acks(out, now)
         self._pump(out, now)
         return out
+
+    # ----------------------------------------------------- selective repeat
+    def _check_epoch(self, out, frm, st):
+        """A new sender epoch means the peer restarted: its sequence
+        numbering began again, so our receive window is meaningless."""
+        ep = frm['flags'] >> EPOCH_SHIFT
+        if ep != st['epoch']:
+            st['epoch'] = ep
+            st['base'] = frm['ack']
+            st['buf'].clear()
+            self.stats['rx_resync'] += 1
+            out.append(('log', 'peer %d restarted its link (new epoch), '
+                               'receive window reset' % frm['src']))
+
+    def _release(self, out, st, now):
+        """Deliver buffered frames in order from the window base."""
+        buf = st['buf']
+        while st['base'] in buf:
+            frm = buf.pop(st['base'])
+            st['base'] = (st['base'] + 1) % SEQ_MOD
+            # Counted here, once per delivered frame: a duplicate is not
+            # goodput.
+            self.stats['rx_payload_bytes'] += len(frm['payload'])
+            self._deliver(out, frm, now)
+
+    def _advance(self, out, src, st, base, now):
+        """Apply the sender's window base carried in its header."""
+        diff = (base - st['base']) % SEQ_MOD
+        if diff == 0 or diff >= SEQ_MOD - MAX_WINDOW:
+            return                  # same, or the sender lags (our SACK lost)
+        if diff < HALF:
+            # The sender gave up on everything below base: deliver what we
+            # hold in that range, in order, and skip the gaps.
+            buf = st['buf']
+            while st['base'] != base:
+                frm = buf.pop(st['base'], None)
+                st['base'] = (st['base'] + 1) % SEQ_MOD
+                if frm is None:
+                    self.stats['rx_skipped'] += 1
+                else:
+                    self.stats['rx_payload_bytes'] += len(frm['payload'])
+                    self._deliver(out, frm, now)
+            self._release(out, st, now)
+            return
+        # Neither ahead nor a plausible lag: resynchronise.
+        st['base'] = base
+        st['buf'].clear()
+        self.stats['rx_resync'] += 1
+
+    def _sack(self, src):
+        st = self.rx[src]
+        base, bits = st['base'], 0
+        for seq in st['buf']:
+            d = (seq - base) % SEQ_MOD
+            if 1 <= d <= SACK_BITS:
+                bits |= 1 << (d - 1)
+        return bytes([base]) + bits.to_bytes(16, 'little')
+
+    def _flush_acks(self, out, now, force=False):
+        """Send owed SACKs, at most one per ack_gap per peer.
+
+        One SACK covers everything received so far (cumulative base plus a
+        bitmap of what is held beyond it), so batching them loses nothing and
+        halves the reverse-channel airtime spent on ACKs at full rate.
+        """
+        for src, due in list(self._ack_due.items()):
+            if not due or src not in self.rx:
+                continue
+            if not force and now - self._ack_last.get(src, -1e9) < self.ack_gap:
+                continue
+            payload = self._sack(src)
+            self._tx(out, build(FT_ACK, src, self.my_addr, 0, payload[0],
+                                payload, 0, int(now * 1000)), now)
+            self.stats['ack_tx'] += 1
+            self._ack_due[src] = False
+            self._ack_last[src] = now
+
+    def _on_sack(self, out, frm, now):
+        pl = frm['payload']
+        if len(pl) >= 17:
+            base = pl[0]
+            bits = int.from_bytes(pl[1:17], 'little')
+        else:                       # bare ACK: that one sequence number
+            base, bits = None, 0
+        acked = []
+        for seq, entry in list(self.outq.items()):
+            if base is None:
+                hit = seq == frm['ack']
+            else:
+                d = (seq - base) % SEQ_MOD
+                hit = d >= HALF or (1 <= d <= SACK_BITS
+                                    and (bits >> (d - 1)) & 1)
+            if hit:
+                acked.append(self.outq.pop(seq))
+        if not acked:
+            return
+        for entry in acked:
+            self._on_acked(out, entry)
+        # Fast retransmit: the channel is FIFO, so a frame still unacked while
+        # a frame transmitted AFTER it has been acknowledged was lost. Resend
+        # it now instead of waiting ack_timeout (which would stall the window).
+        newest = max(e['txno'] for e in acked)
+        if self._ready(now):
+            for entry in list(self.outq.values()):
+                if entry['txno'] < newest:
+                    if entry['tries'] > self.max_retries:
+                        self._abandon(out, entry, now)
+                    else:
+                        self._retransmit(out, entry, now, fast=True)
+        self._pump(out, now)
 
     def _on_acked(self, out, done):
         """One outstanding frame was acknowledged by the peer."""
@@ -907,60 +1141,45 @@ class LinkState(object):
         """
         self.txq = deque(item for item in self.txq
                          if not item['label'].startswith('file'))
+        # Frames of our transfer already in the window are abandoned too; the
+        # window base moves past them (every data frame carries it).
+        stale = [e for e in self.outq.values()
+                 if e['bulk'] and e['label'].startswith('file')]
+        for entry in stale:
+            self.outq.pop(entry['seq'], None)
+        if stale:
+            self._sync_left, self._sync_next = 3, 0.0
 
     # ------------------------------------------------------------------ tick
     def on_tick(self, now):
         """Called periodically. Drives the retransmit timer and TX filler."""
         out = []
-        pending = self.pending
-        if (pending is not None and now >= pending['deadline']
-                and not self._ready(now)):
-            # No secure session at the moment (the peer restarted, or a
-            # session expired). Retransmitting would be dropped unsealed, so
-            # hold the frame without spending a try - the handshake normally
-            # takes well under a second - but not for ever.
-            held = pending.setdefault('held_since', now)
-            if now - held < HOLD_LIMIT:
-                pending['deadline'] = now + self.ack_timeout
+        ready = self._ready(now)
+        for entry in list(self.outq.values()):
+            if entry['seq'] not in self.outq or now < entry['deadline']:
+                continue
+            if not ready:
+                # No secure session at the moment (the peer restarted, or a
+                # session expired). A retransmission would be dropped unsealed,
+                # so hold the frame without spending a try - the handshake
+                # normally takes well under a second - but not for ever.
+                held = entry.setdefault('held_since', now)
+                if now - held < HOLD_LIMIT:
+                    entry['deadline'] = now + self.ack_timeout
+                    continue
+                entry['tries'] = self.max_retries + 1
+            entry.pop('held_since', None)
+            if entry['tries'] > self.max_retries:
+                self._abandon(out, entry, now)
             else:
-                pending['tries'] = self.max_retries + 1
-        if pending is not None and now >= pending['deadline']:
-            pending.pop('held_since', None)
-            if pending['tries'] > self.max_retries:
-                self.stats['dropped'] += 1
-                label = pending['label']
-                self.pending = None
-                self.tx_seq = (self.tx_seq + 1) & 0xFF
-                if pending['mid'] is not None:
-                    self._evt(out, e='tx_state', mid=pending['mid'],
-                              state='failed', tries=pending['tries'],
-                              frag=pending['frag'], queued=self.queued())
-                if label.startswith('file-frag'):
-                    # Recoverable: the receiver will name it in its NACK.
-                    # Counted rather than logged, so one bad patch of channel
-                    # does not bury the console.
-                    self.stats['frag_lost'] += 1
-                elif label == 'file-start' and self.tx_file is not None:
-                    # The very first frame is the one that gives the receiver
-                    # its file context, so losing it makes every fragment
-                    # behind it undeliverable. Restart the transfer rather than
-                    # abandon it - the link was simply down at that moment.
-                    self._restart_file(out)
-                else:
-                    out.append(('log', 'dropped after %d attempts: %s'
-                                % (pending['tries'], label)))
-            else:
-                pending['tries'] += 1
-                self.stats['retx'] += 1
-                self._tx(out, build(pending['ftype'], self.peer_addr,
-                                    self.my_addr, pending['seq'], 0,
-                                    pending['payload'], FLAG_RETRY,
-                                    pending['seq'] + 37 * pending['tries']), now)
-                pending['deadline'] = self.busy_until + self.ack_timeout
-                if pending['mid'] is not None:
-                    self._evt(out, e='tx_state', mid=pending['mid'],
-                              state='retry', tries=pending['tries'],
-                              frag=pending['frag'], queued=self.queued())
+                self._retransmit(out, entry, now)
+        self._flush_acks(out, now)
+        if self._sync_left and now >= self._sync_next and ready:
+            self._sync_left -= 1
+            self._sync_next = now + 0.2
+            self._tx(out, build(FT_IDLE, self.peer_addr, self.my_addr, 0,
+                                self.send_base(), b'',
+                                self._flags(FLAG_SYNC), 0), now)
         self._pump(out, now)
 
         # Keep the Pluto TX buffer fed so the carrier is continuous and the
@@ -976,7 +1195,7 @@ class LinkState(object):
         # peer's verdict. Without this the sender simply falls silent and never
         # learns whether the file arrived.
         tf = self.tx_file
-        own_pending = self.pending is not None and self.pending.get('bulk')
+        own_pending = any(e['bulk'] for e in self.outq.values())
         if tf is not None and not self._ready(now):
             tf['deadline'] = None           # the wait restarts with the session
         elif tf is not None and not self.txq and not own_pending:

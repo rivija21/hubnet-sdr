@@ -180,9 +180,10 @@ def scenario(secure):
     before = len(B.messages)
     B.on_rx(legacy, now[0])
     if not secure:
-        check('an un-upgraded node still shows up in the transcript',
-              len(B.messages) > before
-              and any(m.get('legacy') for m in B.messages))
+        check('a frame from an r5.3-or-older node is ignored (r5.4 is not '
+              'wire-compatible) and leaves the window intact',
+              len(B.messages) == before and B.link.stats['rx_legacy'] == 1
+              and B.link.stats['rx_resync'] == 0)
     else:
         check('an unencrypted frame is refused when encryption is on',
               len(B.messages) == before

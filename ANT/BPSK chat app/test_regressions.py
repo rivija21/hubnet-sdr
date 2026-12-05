@@ -29,6 +29,9 @@ import bpsk_app as app                                          # noqa: E402
 import bpsk_link as L                                           # noqa: E402
 
 FAILURES = []
+# Hand-built frames impersonate an r5.4 peer: they need a sender epoch in the
+# flag bits (epoch 0 marks an r5.3-or-older node, which r5.4 ignores).
+EP = 5 << L.EPOCH_SHIFT
 
 
 def check(label, condition, detail=''):
@@ -185,18 +188,18 @@ def t_stale_verdict():
 
 def t_purge_keeps_replies():
     print("\n--- restarting our transfer keeps the replies owed to the peer")
-    lk = L.LinkState(1, 2)
+    lk = L.LinkState(1, 2, window=1)
     # Our own transfer is under way (its FILE_START is the frame in flight) ...
     lk.send_file('mine.bin', blob(3000, 4), 0.0, mid=9)
     # ... while the peer sends us a 3-fragment file and fragment 1 goes missing.
     lk.on_rx(L.build(L.FT_FILE_START, 1, 2, 0, 0,
-                     L.pack_file_start(600, 3, 'peer.bin', b'{"i":1}'), 0, 0),
+                     L.pack_file_start(600, 3, 'peer.bin', b'{"i":1}'), EP, 0),
              0.0)
     lk.on_rx(L.build(L.FT_FILE_DATA, 1, 2, 1, 0, b'\x00\x00' + b'x' * 254,
-                     0, 1), 0.0)
-    lk.on_rx(L.build(L.FT_FILE_END, 1, 2, 2, 0, b'\x00' * 4, 0, 2), 0.0)
+                     EP, 1), 0.0)
+    lk.on_rx(L.build(L.FT_FILE_END, 1, 2, 2, 0, b'\x00' * 4, EP, 2), 0.0)
     # Now our FILE_START is dropped after max_retries and the transfer restarts.
-    lk.pending = None
+    lk.outq.clear()
     lk._restart_file([])
     labels = [i['label'] for i in lk.txq_hi]
     check('FILE_NACK for the peer survives our restart', 'file-nack' in labels,
@@ -277,11 +280,11 @@ def t_malformed(root):
     s = Sim(root)
     frames = [L.build(L.FT_FILE_START, 2, 1, 0, 0,
                       L.pack_file_start(10, 1, b'ev\x00il\r\n/../x.png', b'[1]'),
-                      0, 0),
+                      EP, 0),
               L.build(L.FT_FILE_DATA, 2, 1, 1, 0, b'\x00\x00' + b'0123456789',
-                      0, 1),
-              L.build(L.FT_FILE_DATA, 2, 1, 2, 0, b'\xff\xff' + b'junk', 0, 2),
-              L.build(L.FT_FILE_END, 2, 1, 3, 0, b'\x00' * 4, 0, 3)]
+                      EP, 1),
+              L.build(L.FT_FILE_DATA, 2, 1, 2, 0, b'\xff\xff' + b'junk', EP, 2),
+              L.build(L.FT_FILE_END, 2, 1, 3, 0, b'\x00' * 4, EP, 3)]
     try:
         for f in frames:
             s.B.on_rx(f, 1.0)

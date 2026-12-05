@@ -19,6 +19,12 @@ own keys, exactly as on the bench):
 
 Everything after `--` goes to the flowgraph unchanged. Add --headless to run
 without a display (Qt offscreen). Needs gr-zeromq, which ships with GNU Radio.
+
+A FUNCTIONAL test, not a timing one. The throttle limits the average rate
+since start, so after an idle spell it lets samples through faster than real
+time, and there is none of the Pluto's buffer latency (~41 ms each way at the
+default buffer sizes). Round-trip times, and so stop-and-wait throughput, come
+out far better than on hardware. Measure throughput on the bench.
 """
 
 import argparse
