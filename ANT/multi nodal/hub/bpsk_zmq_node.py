@@ -42,14 +42,9 @@ def main():
     ap.add_argument('--keys-dir', default='keys')
     ap.add_argument('--cycle-ms', type=int, default=200)
     ap.add_argument('--lead', type=int, default=2)
-    ap.add_argument('--modulation', default=None,
-                    choices=('auto', 'bpsk', 'qpsk'),
-                    help='r7.2: force DBPSK or pi/4-DQPSK (as BPSK_MODULATION)')
     ap.add_argument('--seconds', type=float, default=0,
                     help='stop after this long (0 = until killed)')
     args = ap.parse_args()
-    if args.modulation:
-        os.environ['BPSK_MODULATION'] = args.modulation
 
     import zmq
     from gnuradio import filter as grfilter

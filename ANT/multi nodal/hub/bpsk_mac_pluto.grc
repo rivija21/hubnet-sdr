@@ -1,0 +1,919 @@
+options:
+  parameters:
+    alias: ''
+    author: Rivija Pesara
+    catch_exceptions: 'False'
+    comment: ''
+    copyright: ''
+    description: 'r7 multi-node chat: hub/member MAC with ranging, election and relay
+      over one FDD pair; DBPSK burst modem; end-to-end encryption'
+    gen_linking: dynamic
+    generate_options: qt_gui
+    generator_class_name: PythonQtGuiGenerator
+    generator_module: gnuradio.grc.workflows.python_qt_gui
+    hier_block_src_path: '.:'
+    id: bpsk_mac_pluto
+    max_nouts: '0'
+    output_language: python
+    qt_qss_theme: ''
+    realtime_scheduling: ''
+    run: 'True'
+    run_command: '{python} -u {filename}'
+    thread_safe_setters: ''
+    title: 'BPSK MAC Node (r7: hub-scheduled TDMA, Pluto FDD)'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [48, 48.0]
+    rotation: 0
+    state: enabled
+
+blocks:
+- name: rx_gain
+  id: variable_qtgui_range
+  parameters:
+    comment: 'manual, not AGC: AGC would ride our own TX leakage'
+    gui_hint: ''
+    label: Rx Gain (dB)
+    min_len: '200'
+    orient: QtCore.Qt.Horizontal
+    rangeType: float
+    start: '0'
+    step: '1'
+    stop: '73'
+    value: '45'
+    widget: counter_slider
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [408, 56.0]
+    rotation: 0
+    state: true
+- name: samp_rate
+  id: variable
+  parameters:
+    comment: ''
+    value: '1000000'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [216, 64.0]
+    rotation: 0
+    state: enabled
+- name: sps
+  id: variable
+  parameters:
+    comment: ''
+    value: '4'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [320, 56.0]
+    rotation: 0
+    state: enabled
+- name: tx_atten
+  id: variable_qtgui_range
+  parameters:
+    comment: 'NOTE: attenuation, lower = more power'
+    gui_hint: ''
+    label: Tx Attenuation (dB)
+    min_len: '200'
+    orient: QtCore.Qt.Horizontal
+    rangeType: float
+    start: '0'
+    step: '1'
+    stop: '89'
+    value: '20'
+    widget: counter_slider
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [600, 24.0]
+    rotation: 0
+    state: true
+- name: arq_window
+  id: parameter
+  parameters:
+    alias: ''
+    comment: 'node A: 1   node B: 2'
+    hide: none
+    label: ARQ window (frames)
+    short_id: ''
+    type: intx
+    value: '128'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [256, 968.0]
+    rotation: 0
+    state: true
+- name: cycle_ms
+  id: parameter
+  parameters:
+    alias: ''
+    comment: 'node A: 1   node B: 2'
+    hide: none
+    label: MAC cycle (ms)
+    short_id: ''
+    type: intx
+    value: '200'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [464, 952.0]
+    rotation: 0
+    state: true
+- name: f_down
+  id: parameter
+  parameters:
+    alias: ''
+    comment: 'node A: 1   node B: 2'
+    hide: none
+    label: 'Downlink: hub TX (Hz)'
+    short_id: ''
+    type: eng_float
+    value: 905.2e6
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [736, 816.0]
+    rotation: 0
+    state: true
+- name: f_up
+  id: parameter
+  parameters:
+    alias: ''
+    comment: 'node A: 1   node B: 2'
+    hide: none
+    label: 'Uplink: member TX (Hz)'
+    short_id: ''
+    type: eng_float
+    value: 910.2e6
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [896, 816.0]
+    rotation: 0
+    state: true
+- name: filter_fft_rrc_filter_0
+  id: filter_fft_rrc_filter
+  parameters:
+    affinity: ''
+    alias: ''
+    alpha: '0.35'
+    comment: ''
+    decim: '1'
+    gain: '1'
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    ntaps: 11*sps
+    nthreads: '1'
+    samp_rate: samp_rate
+    sym_rate: samp_rate/sps
+    type: ccc
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [328, 292.0]
+    rotation: 0
+    state: enabled
+- name: http_port
+  id: parameter
+  parameters:
+    alias: ''
+    comment: 'node A: 1   node B: 2'
+    hide: none
+    label: Chat UI port
+    short_id: ''
+    type: intx
+    value: '8088'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [592, 800.0]
+    rotation: 0
+    state: true
+- name: iio_pluto_sink_0
+  id: iio_pluto_sink
+  parameters:
+    affinity: ''
+    alias: ''
+    attenuation1: tx_atten
+    bandwidth: '1000000'
+    buffer_size: tx_buffer
+    comment: 'FDD: transmits on tx_freq while the source receives on rx_freq'
+    cyclic: 'False'
+    filter: ''
+    filter_source: '''Auto'''
+    fpass: '0'
+    frequency: (int)(f_up)
+    fstop: '0'
+    len_tag_key: ''
+    samplerate: samp_rate
+    type: fc32
+    uri: uri
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [968, 268.0]
+    rotation: 0
+    state: enabled
+- name: iio_pluto_source_0
+  id: iio_pluto_source
+  parameters:
+    affinity: ''
+    alias: ''
+    bandwidth: '1000000'
+    bbdc: 'True'
+    buffer_size: rx_buffer
+    comment: narrow BW rejects our own TX leakage 5 MHz away
+    filter: ''
+    filter_source: '''Auto'''
+    fpass: '0'
+    frequency: (int)(f_down)
+    fstop: '0'
+    gain1: '''manual'''
+    len_tag_key: ''
+    manual_gain1: rx_gain
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    quadrature: 'True'
+    rfdc: 'True'
+    samplerate: samp_rate
+    type: fc32
+    uri: uri
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [112, 324.0]
+    rotation: 0
+    state: enabled
+- name: keys_dir
+  id: parameter
+  parameters:
+    alias: ''
+    comment: 'node A: 1   node B: 2'
+    hide: none
+    label: Key directory
+    short_id: ''
+    type: str
+    value: keys
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [88, 960.0]
+    rotation: 0
+    state: true
+- name: lead
+  id: parameter
+  parameters:
+    alias: ''
+    comment: 'node A: 1   node B: 2'
+    hide: none
+    label: MAP lead (cycles)
+    short_id: ''
+    type: intx
+    value: '2'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [608, 960.0]
+    rotation: 0
+    state: true
+- name: my_addr
+  id: parameter
+  parameters:
+    alias: ''
+    comment: 'node A: 1   node B: 2'
+    hide: none
+    label: My address (1-254)
+    short_id: ''
+    type: intx
+    value: '1'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [72, 808.0]
+    rotation: 0
+    state: true
+- name: nickname
+  id: parameter
+  parameters:
+    alias: ''
+    comment: 'node A: 1   node B: 2'
+    hide: none
+    label: Chat nickname
+    short_id: ''
+    type: str
+    value: Node A
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [440, 800.0]
+    rotation: 0
+    state: true
+- name: node
+  id: epy_block
+  parameters:
+    _source_code: "\"\"\"GNU Radio block for an r7 node: MAC, encryption, ARQ, chat\
+      \ UI and modem.\n\nThese files must sit in the same directory as the flowgraph:\n\
+      \n    bpsk_node.py      wires the layers below into one object\n    bpsk_phy.py\
+      \       numpy DBPSK burst modem (TX waveform, RX detector)\n    bpsk_mac.py\
+      \       hub / member MAC: MAP, grants, ranging, relay, election\n    bpsk_link.py\
+      \      multi-peer Selective Repeat ARQ, file transfer\n    bpsk_secure.py  \
+      \  Noise KK sessions per peer, sealing\n    bpsk_crypto.py    ChaCha20-Poly1305\
+      \ / X25519 (pure Python or 'cryptography')\n    bpsk_app.py       chat model,\
+      \ peers, receipts, HTTP + SSE server\n    chat_ui.html      the browser front\
+      \ end\n\nInput: the RX stream after the RRC matched filter. Output: the TX stream\
+      \ for\nthe Pluto sink. It is a sync block, so RX sample i and TX sample i are\
+      \ handled\nin the same call - the shared index the MAC schedules bursts on (SPEC_r7\n\
+      section 4.1). Everything else happens inside work(): there is no message\nstrobe,\
+      \ because samples arrive continuously.\n\n`retune` is a callable (tx_hz, rx_hz)\
+      \ that the MAC uses to swap the Pluto's\nfrequencies when this node becomes\
+      \ hub or member; the flowgraph passes a\nlambda that calls set_frequency on\
+      \ the Pluto sink and source.\n\nThe chat UI is served on 127.0.0.1:<http_port>.\
+      \ It starts on the first call to\nwork(), not in __init__, because GRC instantiates\
+      \ this block every time it\nvalidates the flowgraph and must not be left holding\
+      \ a socket.\n\"\"\"\n\nimport os\nimport sys\nimport threading\nimport time\n\
+      import traceback\n\nimport numpy as np\nimport pmt\nfrom gnuradio import gr\n\
+      \n\ndef _load(name):\n    \"\"\"Load a sibling module by absolute path (see\
+      \ the r5 shim for why).\"\"\"\n    import importlib.util\n\n    if name in sys.modules:\n\
+      \        return sys.modules[name]\n    roots = []\n    try:\n        roots.append(os.path.dirname(os.path.abspath(__file__)))\n\
+      \    except NameError:\n        pass\n    roots.append(os.getcwd())\n    roots.extend([entry\
+      \ for entry in sys.path if entry])\n    for root in roots:\n        path = os.path.join(root,\
+      \ name + '.py')\n        if not os.path.isfile(path):\n            continue\n\
+      \        if root not in sys.path:\n            sys.path.insert(0, root)\n  \
+      \      spec = importlib.util.spec_from_file_location(name, path)\n        module\
+      \ = importlib.util.module_from_spec(spec)\n        sys.modules[name] = module\n\
+      \        try:\n            spec.loader.exec_module(module)\n        except Exception:\n\
+      \            sys.modules.pop(name, None)\n            raise\n        return\
+      \ module\n    return None\n\n\n_load_error = ''\ntry:\n    _mods = {}\n    for\
+      \ _name in ('bpsk_crypto', 'bpsk_link', 'bpsk_secure', 'bpsk_phy',\n       \
+      \           'bpsk_mac', 'bpsk_app', 'bpsk_node'):\n        _mods[_name] = _load(_name)\n\
+      \        if _mods[_name] is None:\n            raise ImportError('%s.py not\
+      \ found next to the flowgraph' % _name)\n    bpsk_app = _mods['bpsk_app']\n\
+      \    bpsk_mac = _mods['bpsk_mac']\n    bpsk_node = _mods['bpsk_node']\nexcept\
+      \ Exception as _err:                # noqa: BLE001 - reported, never raised\n\
+      \    bpsk_app = bpsk_mac = bpsk_node = None\n    _load_error = repr(_err)\n\n\
+      \ndef _to_text(msg):\n    try:\n        if pmt.is_symbol(msg):\n           \
+      \ return pmt.symbol_to_string(msg)\n        if pmt.is_pair(msg):\n         \
+      \   val = pmt.cdr(msg)\n            if pmt.is_u8vector(val):\n             \
+      \   return bytes(bytearray(pmt.u8vector_elements(val))).decode(\n          \
+      \          'utf-8', 'replace')\n            if pmt.is_symbol(val):\n       \
+      \         return pmt.symbol_to_string(val)\n    except Exception:\n        pass\n\
+      \    return None\n\n\nclass blk(gr.sync_block):\n    \"\"\"BPSK MAC Node: r7\
+      \ hub/member MAC, chat application and DBPSK modem.\"\"\"\n\n    def __init__(self,\
+      \ my_addr=1, role='auto', nickname='', http_port=8088,\n                 open_ui=True,\
+      \ f_down=905.2e6, f_up=910.2e6, security=True,\n                 keys_dir='keys',\
+      \ rx_dir='.', rx_buffer=32768, tx_buffer=8192,\n                 cycle_ms=200,\
+      \ lead=2, preamble=8, arq_window=128,\n                 frag_size=256, samp_rate=1e6,\
+      \ retune=None):\n        gr.sync_block.__init__(self, name='BPSK MAC Node',\n\
+      \                               in_sig=[np.complex64], out_sig=[np.complex64])\n\
+      \        self.http_port = int(http_port)\n        self.open_ui = bool(open_ui)\n\
+      \        self.node = None\n        self.app = None\n        self.index = 0\n\
+      \        if bpsk_node is None:\n            print('[node] ERROR: could not load\
+      \ the protocol modules: %s'\n                  % _load_error, flush=True)\n\
+      \        else:\n            root = os.path.abspath(rx_dir or '.')\n        \
+      \    fs = float(samp_rate)\n            cfg = bpsk_mac.MacConfig(\n        \
+      \        fs=fs, role=str(role or 'auto').strip().lower(),\n                cycle=int(float(cycle_ms)\
+      \ * fs / 1000.0), lead=int(lead),\n                preamble=int(preamble), f_down=float(f_down),\n\
+      \                f_up=float(f_up),\n                lambda_guess=2 * (int(rx_buffer)\
+      \ + int(tx_buffer) + 16384))\n            self.node = bpsk_node.make_node(\n\
+      \                int(my_addr), nick=(nickname or 'Node %d' % int(my_addr)),\n\
+      \                store_dir=os.path.join(root, 'chat_files'),\n             \
+      \   keys_dir=os.path.join(root, keys_dir or 'keys'),\n                security=bool(security),\
+      \ mac_cfg=cfg, retune=retune,\n                modem=True, fs=fs, window=int(arq_window),\n\
+      \                frag_size=int(frag_size),\n                state_path=os.path.join(root,\
+      \ 'mac_state_%d.json'\n                                        % int(my_addr)))\n\
+      \            self.app = self.node.app\n\n        self.message_port_register_in(pmt.intern('chat_in'))\n\
+      \        self.message_port_register_out(pmt.intern('log'))\n        self.set_msg_handler(pmt.intern('chat_in'),\
+      \ self._on_chat)\n        self._lock = threading.RLock()\n        self._server\
+      \ = None\n        self._opened = False\n        self._halt = threading.Event()\n\
+      \        self._faults = 0\n        self._meas_t = 0.0\n        self._port_log\
+      \ = pmt.intern('log')\n        if self.node is not None:\n            self._say(self.app.banner())\n\
+      \            self._say('MAC: role %s, f_down %.3f MHz, f_up %.3f MHz, cycle\
+      \ %d '\n                      'ms, lead %d, uplink preamble %d B'\n        \
+      \              % (cfg.role, cfg.f_down / 1e6, cfg.f_up / 1e6,\n            \
+      \             int(cycle_ms), int(lead), int(preamble)))\n\n    # ------------------------------------------------------------\
+      \ plumbing\n    def _say(self, text):\n        for line in str(text).splitlines():\n\
+      \            print('[node] %s' % line, flush=True)\n        if self._halt.is_set():\n\
+      \            return\n        try:\n            self.message_port_pub(self._port_log,\n\
+      \                                  pmt.string_to_symbol(str(text)))\n      \
+      \  except Exception:\n            pass\n\n    def _dispatch(self, actions):\n\
+      \        for action in actions:\n            if action[0] == 'log':\n      \
+      \          self._say(action[1])\n\n    def _fault(self, where):\n        self._faults\
+      \ += 1\n        n = self._faults\n        if n <= 5 or n % 1000 == 0:\n    \
+      \        print('[node] INTERNAL ERROR #%d in %s - that input was discarded,\
+      \ '\n                  'the node keeps running:' % (n, where), flush=True)\n\
+      \            traceback.print_exc()\n            sys.stdout.flush()\n       \
+      \     sys.stderr.flush()\n\n    def _ensure_running(self):\n        if self.node\
+      \ is None or self._halt.is_set() or self._server is not None:\n            return\n\
+      \        try:\n            self._server, _ = bpsk_app.serve(self.app, self.http_port)\n\
+      \            url = 'http://127.0.0.1:%d/' % self.http_port\n            self._say('chat\
+      \ UI ready at %s  (files in %s)'\n                      % (url, self.app.store_dir))\n\
+      \            if self.open_ui and not self._opened:\n                self._opened\
+      \ = True\n                threading.Thread(target=self._open_browser, args=(url,),\n\
+      \                                 daemon=True).start()\n        except OSError\
+      \ as exc:\n            self._server = False\n            self._say('could not\
+      \ start the chat UI on port %d: %s'\n                      % (self.http_port,\
+      \ exc))\n\n    @staticmethod\n    def _open_browser(url):\n        import webbrowser\n\
+      \        time.sleep(0.7)\n        try:\n            webbrowser.open(url)\n \
+      \       except Exception:\n            pass\n\n    def stop(self):\n       \
+      \ \"\"\"Release the UI port. Idempotent.\"\"\"\n        self._halt.set()\n \
+      \       server, self._server = self._server, None\n        if server:\n    \
+      \        bpsk_app.shutdown(server)\n        if self.app is not None:\n     \
+      \       self.app.close()\n        return True\n\n    # -------------------------------------------------------------\
+      \ ports\n    def _on_chat(self, msg):\n        if self.node is None or self._halt.is_set():\n\
+      \            return\n        text = _to_text(msg)\n        if text is None:\n\
+      \            return\n        try:\n            with self._lock:\n          \
+      \      self._dispatch(self.app.on_console(text, time.time()))\n        except\
+      \ Exception:\n            self._fault('chat_in')\n\n    # --------------------------------------------------------------\
+      \ work\n    def work(self, input_items, output_items):\n        rx = input_items[0]\n\
+      \        out = output_items[0]\n        n = len(rx)\n        if self.node is\
+      \ None or self._halt.is_set():\n            out[:] = 0\n            return n\n\
+      \        i0 = self.index\n        self.index += n\n        try:\n          \
+      \  with self._lock:\n                self._ensure_running()\n              \
+      \  now = time.time()\n                tx = self.node.process(rx, i0, now)\n\
+      \                out[:] = tx\n                self._dispatch(self.node.actions())\n\
+      \                self._metrics(now)\n        except Exception:\n           \
+      \ out[:] = 0\n            self._fault('work')\n        return n\n\n    def _metrics(self,\
+      \ now):\n        if now - self._meas_t < 0.25:\n            return\n       \
+      \ self._meas_t = now\n        last = self.node.last_rx\n        fresh = last\
+      \ is not None and now - last.get('t', 0) < 2.0\n        if fresh:\n        \
+      \    self.app.set_radio_metrics(snr_db=last['snr_db'],\n                   \
+      \                    level_db=last['level_db'],\n                          \
+      \             evm=None, locked=True)\n        else:\n            self.app.set_radio_metrics(snr_db=None,\
+      \ level_db=None, evm=None,\n                                       locked=False)\n"
+    affinity: ''
+    alias: ''
+    arq_window: arq_window
+    comment: 'All of r7 runs here: modem, MAC, ARQ, encryption, chat UI.
+
+      RX after the matched filter in, TX for the Pluto out (same index).'
+    cycle_ms: cycle_ms
+    f_down: f_down
+    f_up: f_up
+    frag_size: '256'
+    http_port: http_port
+    keys_dir: keys_dir
+    lead: lead
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    my_addr: my_addr
+    nickname: nickname
+    open_ui: 'True'
+    preamble: preamble
+    retune: 'lambda tx_hz, rx_hz: (self.iio_pluto_sink_0.set_frequency(int(tx_hz)),
+      self.iio_pluto_source_0.set_frequency(int(rx_hz)))'
+    role: role
+    rx_buffer: rx_buffer
+    rx_dir: '"."'
+    samp_rate: samp_rate
+    security: security
+    tx_buffer: tx_buffer
+  states:
+    _io_cache: '(''BPSK MAC Node'', ''blk'', [(''my_addr'', ''1''), (''role'', "''auto''"),
+      (''nickname'', "''''"), (''http_port'', ''8088''), (''open_ui'', ''True''),
+      (''f_down'', ''905200000.0''), (''f_up'', ''910200000.0''), (''security'', ''True''),
+      (''keys_dir'', "''keys''"), (''rx_dir'', "''.''"), (''rx_buffer'', ''32768''),
+      (''tx_buffer'', ''8192''), (''cycle_ms'', ''200''), (''lead'', ''2''), (''preamble'',
+      ''8''), (''arq_window'', ''128''), (''frag_size'', ''256''), (''samp_rate'',
+      ''1000000.0''), (''retune'', ''None'')], [(''0'', ''complex'', 1), (''chat_in'',
+      ''message'', 1)], [(''0'', ''complex'', 1), (''log'', ''message'', 1)], ''BPSK
+      MAC Node: r7 hub/member MAC, chat application and DBPSK modem.'', [''http_port'',
+      ''open_ui''])'
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [712, 280.0]
+    rotation: 0
+    state: enabled
+- name: preamble
+  id: parameter
+  parameters:
+    alias: ''
+    comment: 'node A: 1   node B: 2'
+    hide: none
+    label: Uplink burst preamble (bytes)
+    short_id: ''
+    type: intx
+    value: '8'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [784, 952.0]
+    rotation: 0
+    state: true
+- name: qtgui_edit_box_msg_0
+  id: qtgui_edit_box_msg
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: fallback console - the chat UI is served on http_port
+    gui_hint: '[0, 0, 1, 2]'
+    is_pair: 'False'
+    is_static: 'True'
+    key: '""'
+    label: '"Console (chat lives in the browser; /peers /mac /stats /help)"'
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    type: string
+    value: '""'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [368, 608.0]
+    rotation: 0
+    state: enabled
+- name: qtgui_freq_sink_x_0
+  id: qtgui_freq_sink_x
+  parameters:
+    affinity: ''
+    alias: ''
+    alpha1: '1.0'
+    alpha10: '1.0'
+    alpha2: '1.0'
+    alpha3: '1.0'
+    alpha4: '1.0'
+    alpha5: '1.0'
+    alpha6: '1.0'
+    alpha7: '1.0'
+    alpha8: '1.0'
+    alpha9: '1.0'
+    autoscale: 'False'
+    average: '0.2'
+    axislabels: 'True'
+    bw: samp_rate
+    color1: '"blue"'
+    color10: '"dark blue"'
+    color2: '"red"'
+    color3: '"green"'
+    color4: '"black"'
+    color5: '"cyan"'
+    color6: '"magenta"'
+    color7: '"yellow"'
+    color8: '"dark red"'
+    color9: '"dark green"'
+    comment: peer signal should sit at centre
+    ctrlpanel: 'False'
+    fc: f_down
+    fftsize: '1024'
+    freqhalf: 'True'
+    grid: 'True'
+    gui_hint: '[1, 0, 2, 1]'
+    label: Relative Gain
+    label1: ''
+    label10: ''''''
+    label2: ''''''
+    label3: ''''''
+    label4: ''''''
+    label5: ''''''
+    label6: ''''''
+    label7: ''''''
+    label8: ''''''
+    label9: ''''''
+    legend: 'True'
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    name: '"RX spectrum (center = downlink; swaps if this node becomes hub)"'
+    nconnections: '1'
+    norm_window: 'False'
+    showports: 'False'
+    tr_chan: '0'
+    tr_level: '0.0'
+    tr_mode: qtgui.TRIG_MODE_FREE
+    tr_tag: '""'
+    type: complex
+    units: dB
+    update_time: '0.10'
+    width1: '1'
+    width10: '1'
+    width2: '1'
+    width3: '1'
+    width4: '1'
+    width5: '1'
+    width6: '1'
+    width7: '1'
+    width8: '1'
+    width9: '1'
+    wintype: window.WIN_BLACKMAN_hARRIS
+    ymax: '0'
+    ymin: '-120'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [392, 480.0]
+    rotation: 0
+    state: enabled
+- name: qtgui_time_sink_rx
+  id: qtgui_time_sink_x
+  parameters:
+    affinity: ''
+    alias: ''
+    alpha1: '1.0'
+    alpha10: '1.0'
+    alpha2: '1.0'
+    alpha3: '1.0'
+    alpha4: '1.0'
+    alpha5: '1.0'
+    alpha6: '1.0'
+    alpha7: '1.0'
+    alpha8: '1.0'
+    alpha9: '1.0'
+    autoscale: 'False'
+    axislabels: 'True'
+    color1: blue
+    color10: dark blue
+    color2: red
+    color3: green
+    color4: black
+    color5: cyan
+    color6: magenta
+    color7: yellow
+    color8: dark red
+    color9: dark green
+    comment: ''
+    ctrlpanel: 'False'
+    entags: 'True'
+    grid: 'True'
+    gui_hint: '[3, 0, 2, 2]'
+    label1: Real
+    label10: Signal 10
+    label2: Imag
+    label3: Signal 3
+    label4: Signal 4
+    label5: Signal 5
+    label6: Signal 6
+    label7: Signal 7
+    label8: Signal 8
+    label9: Signal 9
+    legend: 'True'
+    marker1: '-1'
+    marker10: '-1'
+    marker2: '-1'
+    marker3: '-1'
+    marker4: '-1'
+    marker5: '-1'
+    marker6: '-1'
+    marker7: '-1'
+    marker8: '-1'
+    marker9: '-1'
+    name: '"Received, after the matched filter"'
+    nconnections: '1'
+    size: '4096'
+    srate: samp_rate
+    stemplot: 'False'
+    style1: '1'
+    style10: '1'
+    style2: '3'
+    style3: '1'
+    style4: '1'
+    style5: '1'
+    style6: '1'
+    style7: '1'
+    style8: '1'
+    style9: '1'
+    tr_chan: '0'
+    tr_delay: '0'
+    tr_level: '0.01'
+    tr_mode: qtgui.TRIG_MODE_AUTO
+    tr_slope: qtgui.TRIG_SLOPE_POS
+    tr_tag: '""'
+    type: complex
+    update_time: '0.1'
+    width1: '1'
+    width10: '1'
+    width2: '1'
+    width3: '1'
+    width4: '1'
+    width5: '1'
+    width6: '1'
+    width7: '1'
+    width8: '1'
+    width9: '1'
+    ylabel: Amplitude
+    ymax: '1.5'
+    ymin: '-1.5'
+    yunit: '""'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [912, 144.0]
+    rotation: 0
+    state: enabled
+- name: qtgui_time_sink_tx
+  id: qtgui_time_sink_x
+  parameters:
+    affinity: ''
+    alias: ''
+    alpha1: '1.0'
+    alpha10: '1.0'
+    alpha2: '1.0'
+    alpha3: '1.0'
+    alpha4: '1.0'
+    alpha5: '1.0'
+    alpha6: '1.0'
+    alpha7: '1.0'
+    alpha8: '1.0'
+    alpha9: '1.0'
+    autoscale: 'False'
+    axislabels: 'True'
+    color1: blue
+    color10: dark blue
+    color2: red
+    color3: green
+    color4: black
+    color5: cyan
+    color6: magenta
+    color7: yellow
+    color8: dark red
+    color9: dark green
+    comment: ''
+    ctrlpanel: 'False'
+    entags: 'True'
+    grid: 'True'
+    gui_hint: '[1, 1, 2, 1]'
+    label1: Real
+    label10: Signal 10
+    label2: Imag
+    label3: Signal 3
+    label4: Signal 4
+    label5: Signal 5
+    label6: Signal 6
+    label7: Signal 7
+    label8: Signal 8
+    label9: Signal 9
+    legend: 'True'
+    marker1: '-1'
+    marker10: '-1'
+    marker2: '-1'
+    marker3: '-1'
+    marker4: '-1'
+    marker5: '-1'
+    marker6: '-1'
+    marker7: '-1'
+    marker8: '-1'
+    marker9: '-1'
+    name: '"Transmit waveform (continuous = hub, bursts = member)"'
+    nconnections: '1'
+    size: '1024'
+    srate: samp_rate
+    stemplot: 'False'
+    style1: '1'
+    style10: '1'
+    style2: '1'
+    style3: '1'
+    style4: '1'
+    style5: '1'
+    style6: '1'
+    style7: '1'
+    style8: '1'
+    style9: '1'
+    tr_chan: '0'
+    tr_delay: '0'
+    tr_level: '0.0'
+    tr_mode: qtgui.TRIG_MODE_FREE
+    tr_slope: qtgui.TRIG_SLOPE_POS
+    tr_tag: '""'
+    type: complex
+    update_time: '0.10'
+    width1: '1'
+    width10: '1'
+    width2: '1'
+    width3: '1'
+    width4: '1'
+    width5: '1'
+    width6: '1'
+    width7: '1'
+    width8: '1'
+    width9: '1'
+    ylabel: Amplitude
+    ymax: '1'
+    ymin: '-1'
+    yunit: '""'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [992, 472.0]
+    rotation: 0
+    state: enabled
+- name: role
+  id: parameter
+  parameters:
+    alias: ''
+    comment: 'node A: 1   node B: 2'
+    hide: none
+    label: Role (auto/hub/member)
+    short_id: ''
+    type: str
+    value: auto
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [248, 800.0]
+    rotation: 0
+    state: true
+- name: rx_buffer
+  id: parameter
+  parameters:
+    alias: ''
+    comment: 'node A: 1   node B: 2'
+    hide: none
+    label: Pluto RX buffer (samples)
+    short_id: ''
+    type: intx
+    value: '32768'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [976, 960.0]
+    rotation: 0
+    state: true
+- name: security
+  id: parameter
+  parameters:
+    alias: ''
+    comment: 'node A: 1   node B: 2'
+    hide: none
+    label: Encryption (1/0)
+    short_id: ''
+    type: intx
+    value: '1'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1272, 808.0]
+    rotation: 0
+    state: true
+- name: tx_buffer
+  id: parameter
+  parameters:
+    alias: ''
+    comment: 'node A: 1   node B: 2'
+    hide: none
+    label: Pluto TX buffer (samples)
+    short_id: ''
+    type: intx
+    value: '8192'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1192, 960.0]
+    rotation: 0
+    state: true
+- name: uri
+  id: parameter
+  parameters:
+    alias: ''
+    comment: 'node A: 1   node B: 2'
+    hide: none
+    label: Pluto URI
+    short_id: ''
+    type: str
+    value: ip:192.168.1.10
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1088, 808.0]
+    rotation: 0
+    state: true
+
+connections:
+- [filter_fft_rrc_filter_0, '0', node, '0']
+- [filter_fft_rrc_filter_0, '0', qtgui_time_sink_rx, '0']
+- [iio_pluto_source_0, '0', filter_fft_rrc_filter_0, '0']
+- [iio_pluto_source_0, '0', qtgui_freq_sink_x_0, '0']
+- [node, '0', iio_pluto_sink_0, '0']
+- [node, '0', qtgui_time_sink_tx, '0']
+- [qtgui_edit_box_msg_0, msg, node, chat_in]
+
+metadata:
+  file_format: 1
+  grc_version: 3.10.12.0
