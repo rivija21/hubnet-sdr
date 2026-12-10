@@ -1,0 +1,101 @@
+/* r7.1: Snakes & Ladders table. A warm, classic board game look of its own,
+   independent of the chat theme. */
+.gameov{position:fixed;inset:0;z-index:80;display:none;align-items:center;justify-content:center;
+  padding:18px;background:radial-gradient(ellipse at center,rgba(40,24,10,.55),rgba(15,10,5,.82));
+  backdrop-filter:blur(3px)}
+.gameov.show{display:flex}
+.gwin{width:min(1180px,100%);max-height:100%;display:flex;flex-direction:column;overflow:hidden;
+  background:#f6ecd4;color:#3a2614;border-radius:18px;
+  box-shadow:0 40px 90px -30px rgba(0,0,0,.8),inset 0 0 0 1px rgba(255,255,255,.4);
+  font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+  animation:gpop .22s ease-out}
+@keyframes gpop{from{transform:scale(.97);opacity:0}}
+.ghead{display:flex;align-items:center;gap:10px;padding:13px 18px 11px 22px;
+  background:linear-gradient(180deg,#7a4a22,#5e3618);color:#fbe9c6;
+  border-bottom:3px solid #3e230e}
+.gtitle{display:flex;flex-direction:column;flex:1;min-width:0}
+.gt1{font-size:24px;font-weight:700;letter-spacing:.02em;text-shadow:0 2px 0 rgba(0,0,0,.35)}
+.gt1 em{font-style:italic;color:#ffcf6e}
+.gt2{font-size:12px;font-style:italic;opacity:.8}
+.gbtn{font-family:inherit;cursor:pointer;border:none;border-radius:10px;padding:9px 14px;
+  font-size:15px;font-weight:700;color:#fff8e8;background:linear-gradient(180deg,#c0392b,#962d22);
+  box-shadow:0 3px 0 #6b1f17,0 6px 14px -6px rgba(0,0,0,.45);transition:transform .08s}
+.gbtn:hover{filter:brightness(1.07)}
+.gbtn:active{transform:translateY(2px);box-shadow:0 1px 0 #6b1f17}
+.gbtn:disabled{filter:grayscale(.7) brightness(.95);opacity:.6;cursor:default;transform:none}
+.gbtn.ghost{background:none;box-shadow:none;color:#fbe9c6;padding:6px 9px;font-size:22px;line-height:1}
+.ghead .gbtn.ghost:hover{background:rgba(255,255,255,.12)}
+.gbtn.big{width:100%;margin-top:10px}
+.gbtn.small{font-size:12px;font-weight:600;padding:6px;color:#7a4a22;background:none;box-shadow:none;
+  width:100%;margin-top:6px;text-decoration:underline}
+.gbtn.roll{width:100%;margin-top:12px;padding:14px;font-size:19px;
+  background:linear-gradient(180deg,#2e8b57,#22693f);box-shadow:0 4px 0 #154428,0 8px 16px -6px rgba(0,0,0,.5)}
+.gbtn.roll small{font-size:10px;font-weight:600;opacity:.75;margin-left:6px;letter-spacing:.08em;
+  text-transform:uppercase;font-family:ui-monospace,Menlo,monospace}
+.gbody{display:flex;gap:18px;padding:18px;min-height:0;overflow:auto}
+.gboardwrap{position:relative;flex:1;min-width:0;display:flex;justify-content:center;align-items:flex-start}
+.gboard{width:100%;max-width:min(76vh,700px);height:auto;display:block;
+  filter:drop-shadow(0 18px 24px rgba(60,30,10,.35))}
+.gconf{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.gside{width:300px;flex:none;display:flex;flex-direction:column}
+.gstatus{padding:12px 14px;border-radius:12px;background:#fffaf0;border:2px solid #e2cfa5}
+.gstatus b{display:block;font-size:22px;line-height:1.15}
+.gstatus span{font-size:13px;font-style:italic;color:#7a5a3a}
+.gstatus.won{background:linear-gradient(135deg,#fff3c4,#ffe08a);border-color:#e0a100;
+  animation:gpop .3s ease-out}
+.gplayers{margin-top:10px;display:flex;flex-direction:column;gap:5px}
+.gp{display:flex;align-items:center;gap:9px;padding:7px 10px;border-radius:10px;background:#fffaf0;
+  border:1px solid #ead9b4;font-size:15px}
+.gp.turn{border-color:#2e8b57;box-shadow:0 0 0 2px rgba(46,139,87,.25);background:#f2fbf3}
+.gp.turn::before{content:"\25b6";font-size:11px;color:#2e8b57;margin-right:-3px}
+.gp.win{background:#fff1bf;border-color:#e0a100}
+.gsw{width:16px;height:16px;border-radius:50%;flex:none;border:2px solid #fff;
+  box-shadow:0 1px 3px rgba(0,0,0,.35);display:inline-block;vertical-align:middle}
+.gpn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.gpn small{font-size:10px;font-family:ui-monospace,Menlo,monospace;color:#9a7a55;font-weight:400}
+.gpos{font-family:ui-monospace,Menlo,monospace;font-size:12px;color:#6a4a2a}
+.gon{width:7px;height:7px;border-radius:50%;background:#c8b48c}
+.gon.on{background:#2e8b57}
+.gwait{margin-top:10px;font-size:13px;font-style:italic;color:#7a5a3a;text-align:center}
+.gdiebox{display:flex;align-items:center;gap:14px;margin-top:14px;padding:10px 12px;border-radius:12px;
+  background:#2f5d3a;background:radial-gradient(circle at 30% 30%,#3c7a4b,#244a2e);color:#e9f5e3;
+  box-shadow:inset 0 2px 8px rgba(0,0,0,.4)}
+.gdiel{font-size:14px}
+.gdiel b{font-size:20px}
+.die{width:58px;height:58px;flex:none;display:grid;grid-template-columns:repeat(3,1fr);
+  grid-template-rows:repeat(3,1fr);padding:9px;gap:2px;border-radius:12px;
+  background:linear-gradient(145deg,#ffffff,#e9e2d2);
+  box-shadow:inset -3px -4px 6px rgba(0,0,0,.18),inset 2px 2px 4px rgba(255,255,255,.9),0 6px 10px rgba(0,0,0,.35)}
+.die i{display:block;border-radius:50%;margin:auto;width:9px;height:9px}
+.die i.on{background:radial-gradient(circle at 35% 35%,#555,#111)}
+.die.tumble{animation:tumble .62s cubic-bezier(.3,.7,.4,1)}
+@keyframes tumble{0%{transform:rotate(0) scale(1)}25%{transform:rotate(200deg) scale(.82) translateY(-10px)}
+  55%{transform:rotate(390deg) scale(1.1)}80%{transform:rotate(520deg) scale(.95)}100%{transform:rotate(720deg) scale(1)}}
+.glog{margin-top:14px;display:flex;flex-direction:column;gap:3px;font-size:13px;max-height:170px;
+  overflow:auto;padding:8px 10px;border-radius:10px;background:#fffaf0;border:1px solid #ead9b4}
+.glog div{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.glog .gsw{width:11px;height:11px;border-width:1px}
+.glog .up{color:#2e7d32;font-style:italic}
+.glog .dn{color:#b23a2a;font-style:italic}
+.glog .au{font-family:ui-monospace,Menlo,monospace;font-size:10px;color:#8a6a45;
+  border:1px solid #d9c49a;border-radius:4px;padding:0 4px}
+.gflag{margin-top:10px;padding:8px 10px;border-radius:10px;background:#fdeaea;border:1px solid #e3a5a5;
+  color:#8c2a2a;font-size:13px}
+.gfair{margin-top:auto;padding-top:14px;font-size:11.5px;line-height:1.5;font-style:italic;color:#8a6a45}
+.gboard .g-num{font-family:Georgia,serif;font-size:21px;font-weight:700;fill:rgba(70,40,15,.62)}
+.gboard .g-num.fin{fill:#7a1f12}
+.gboard .g-finish{font-family:Georgia,serif;font-size:19px;font-weight:700;fill:#7a1f12;text-anchor:middle;
+  letter-spacing:.06em}
+.gboard .g-docklabel{font-family:Georgia,serif;font-size:20px;font-weight:700;fill:rgba(255,235,200,.75);
+  letter-spacing:.2em;dominant-baseline:middle}
+.gboard .g-tokt{font-family:system-ui,sans-serif;font-size:15px;font-weight:800;fill:#fff;text-anchor:middle;
+  paint-order:stroke;stroke:rgba(0,0,0,.35);stroke-width:2px}
+.gboard .g-tok{cursor:default}
+@media(max-width:900px){
+  .gbody{flex-direction:column;padding:12px}
+  .gside{width:auto}
+  .gboard{max-width:100%}
+  .gt1{font-size:20px}
+  .gt2{display:none}
+}
+@media(max-width:420px){.gameov{padding:6px}.gwin{border-radius:12px}.gbody{padding:8px;gap:10px}}

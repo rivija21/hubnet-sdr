@@ -1,4 +1,4 @@
-"""Run several complete r7 nodes with no radio, each with its own browser UI.
+"""Run several complete r7.1 nodes with no radio, each with its own browser UI.
 
 The frame-level simulator (bpsk_mac_sim) runs in real time: the same app,
 encryption, link and MAC code the flowgraph runs, with per-node clocks and
@@ -27,7 +27,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpsk_app as app                                          # noqa: E402
 import bpsk_mac_sim as S                                        # noqa: E402
 
-NAMES = ['Rivija', 'Bench B', 'Bench C', 'Bench D', 'Node E', 'Node F',
+NAMES = ['Rivija', 'Pasindu', 'Sandaru', 'Bench D', 'Node E', 'Node F',
          'Node G', 'Node H']
 
 
@@ -43,11 +43,14 @@ def main():
     ap.add_argument('--kill', type=int, default=None,
                     help='silence this node after --kill-after seconds')
     ap.add_argument('--kill-after', type=float, default=20.0)
+    ap.add_argument('--history', action='store_true',
+                    help='keep each node\'s chat history in its store folder')
     args = ap.parse_args()
 
     os.makedirs(args.store, exist_ok=True)
     sim = S.FrameSim(root=os.path.abspath(args.store),
-                     security=not args.insecure, loss=args.loss, seed=None)
+                     security=not args.insecure, loss=args.loss, seed=None,
+                     history=args.history)
     addrs = list(range(1, args.nodes + 1))
     sim.provision(addrs)
     for a in addrs:

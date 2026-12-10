@@ -1,0 +1,136 @@
+/* r7: peer list, network status and MAC telemetry. Shared by every theme -
+   it uses only the variables all four define. */
+.peers{width:232px;flex:none;display:flex;flex-direction:column;min-height:0;
+  background:var(--card);border-right:1px solid var(--line)}
+.net{padding:16px 18px 14px;border-bottom:1px solid var(--line)}
+.net-k{font-family:var(--mono);font-size:9px;letter-spacing:.14em;text-transform:uppercase;
+  color:var(--ink-3)}
+.net-role{font-family:var(--serif,var(--sans));font-size:16px;font-weight:600;line-height:1.3;
+  display:flex;align-items:center;gap:8px}
+.net-role .tag{font-family:var(--mono);font-size:9px;letter-spacing:.1em;text-transform:uppercase;
+  padding:1px 6px;border:1px solid currentColor}
+.net-role.hub .tag{color:var(--accent)}
+.net-role.member .tag{color:var(--ok)}
+.net-role.wait .tag{color:var(--warn)}
+.net-sub{font-family:var(--mono);font-size:10px;color:var(--ink-3);margin-top:2px}
+.plist-h{padding:12px 18px 6px;font-family:var(--mono);font-size:9px;letter-spacing:.14em;
+  text-transform:uppercase;color:var(--ink-3);display:flex;justify-content:space-between}
+.plist{flex:1;overflow-y:auto;padding:0 8px 12px}
+.prow{display:flex;align-items:center;gap:10px;width:100%;padding:8px 10px;text-align:left;
+  border:1px solid transparent;border-radius:0;margin-bottom:2px}
+.prow:hover{background:var(--card-2)}
+.prow.sel{border-color:var(--line-2);background:var(--accent-soft)}
+.prow.off{opacity:.5}
+.pav{width:30px;height:30px;flex:none;display:grid;place-items:center;font-family:var(--mono);
+  font-size:10.5px;font-weight:700;background:var(--card-2);border:1px solid var(--line-2);
+  color:var(--ink-2);position:relative}
+.prow.sel .pav{background:var(--accent);border-color:var(--accent);color:var(--card)}
+.pav .dot{position:absolute;right:-3px;bottom:-3px;width:9px;height:9px;border-radius:50%;
+  border:2px solid var(--card);background:var(--line-2)}
+.prow.on .pav .dot{background:var(--ok)}
+.pmeta{display:flex;flex-direction:column;min-width:0;flex:1;line-height:1.3}
+.pname{font-weight:600;font-size:13px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;
+  white-space:nowrap}
+.psub{font-family:var(--mono);font-size:9.5px;color:var(--ink-3);display:flex;gap:6px;
+  align-items:center}
+.psub .hubtag{color:var(--accent);letter-spacing:.08em}
+.psub .lock{color:var(--ok)}
+.psub .lock.wait{color:var(--warn)}
+.punread{min-width:18px;height:18px;padding:0 5px;display:grid;place-items:center;
+  font-family:var(--mono);font-size:9.5px;font-weight:700;background:var(--accent);color:var(--card)}
+.pempty{padding:10px 12px;font-size:12px;color:var(--ink-3);font-style:italic}
+.row.hidden{display:none}
+.mtable{margin-top:10px;font-family:var(--mono);font-size:10px;color:var(--ink-2)}
+.mtable .mh,.mtable .mr{display:grid;grid-template-columns:38px 1fr 1fr 1fr;gap:4px;padding:3px 0;
+  border-bottom:1px dotted var(--line)}
+.mtable .mh{color:var(--ink-3);letter-spacing:.06em;text-transform:uppercase;font-size:8.5px}
+@media(max-width:960px){.peers{width:72px}.pmeta,.net-sub,.plist-h{display:none}
+  .net{padding:12px 8px}.net-k{display:none}.net-role{font-size:0}.net-role .tag{font-size:8px}}
+
+/* r7.1: Everyone row, replies, reactions, typing, voice notes, game button.
+   Shared by every theme - only the variables all four define. */
+.prow.grp .pav{background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}
+.prow.grp.sel .pav{background:var(--accent);color:var(--card)}
+.pdiv{height:1px;background:var(--line);margin:6px 10px 8px}
+.plist-h span{font-size:9px}
+
+.bubble{position:relative}
+.acts{position:absolute;top:-12px;right:6px;display:none;gap:2px;z-index:3;
+  background:var(--card);border:1px solid var(--line-2);padding:2px;
+  box-shadow:0 4px 12px -6px rgba(0,0,0,.35)}
+.row:hover .acts,.acts:focus-within{display:flex}
+.act{width:24px;height:22px;display:grid;place-items:center;color:var(--ink-2)}
+.act:hover{background:var(--accent-soft);color:var(--accent)}
+@media(hover:none){.acts{display:flex;position:static;width:max-content;margin:-2px 0 4px auto}}
+
+.quote{display:flex;flex-direction:column;align-items:flex-start;gap:1px;width:100%;
+  margin:2px 0 6px;padding:5px 9px;text-align:left;border-left:3px solid var(--accent);
+  background:var(--accent-soft);color:var(--ink-2);cursor:pointer;max-width:520px}
+.quote .qn{font-family:var(--mono);font-size:9.5px;letter-spacing:.04em;color:var(--accent)}
+.quote .qt{font-size:12.5px;line-height:1.4;overflow:hidden;text-overflow:ellipsis;
+  white-space:nowrap;max-width:100%}
+.row.out .quote{color:inherit}
+.row.flash .bubble{animation:flash 1.4s ease}
+@keyframes flash{0%,100%{box-shadow:none}30%{box-shadow:0 0 0 3px var(--accent)}}
+
+.reacts{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
+.rxn{display:inline-flex;align-items:center;gap:4px;padding:1px 8px 1px 6px;font-size:13px;
+  line-height:20px;border:1px solid var(--line-2);background:var(--card);color:var(--ink);
+  border-radius:11px}
+.rxn b{font-family:var(--mono);font-size:10px;font-weight:600;color:var(--ink-2)}
+.rxn.mine{border-color:var(--accent);background:var(--accent-soft)}
+.rxn:hover{border-color:var(--accent)}
+.picker{position:fixed;z-index:70;display:none;gap:2px;padding:4px;background:var(--card);
+  border:1px solid var(--line-2);border-radius:20px;box-shadow:0 10px 28px -10px rgba(0,0,0,.45)}
+.picker.show{display:flex}
+.picker button{width:34px;height:32px;font-size:19px;border-radius:16px;transition:transform .12s}
+.picker button:hover{background:var(--accent-soft);transform:scale(1.18)}
+
+.rcpt{font-family:var(--mono);font-size:9.5px;letter-spacing:.03em;cursor:help}
+.rcpt.read{color:var(--accent)}
+.meta .st.read{color:var(--accent);font-weight:700}
+
+.voice{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0 4px;padding:8px 10px;
+  border:1px solid var(--line-2);background:var(--card);max-width:460px}
+.voice .vic{width:30px;height:30px;flex:none;display:grid;place-items:center;border-radius:50%;
+  background:var(--accent);color:var(--card)}
+.voice audio{height:34px;flex:1;min-width:180px;max-width:300px}
+.voice .vmeta{font-family:var(--mono);font-size:9.5px;color:var(--ink-3);width:100%}
+.voice .vwait{font-style:italic;font-size:12.5px;color:var(--ink-3)}
+
+.typingline{max-width:860px;margin:0 auto;height:0;overflow:hidden;font-family:var(--mono);
+  font-size:10.5px;color:var(--accent);transition:height .15s}
+.typingline.show{height:18px}
+.typingline.show::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;
+  background:var(--accent);margin-right:7px;vertical-align:middle;animation:blink 1s infinite}
+@keyframes blink{50%{opacity:.25}}
+.replybar{max-width:860px;margin:0 auto 7px;display:none;align-items:center;gap:9px;
+  padding:5px 8px 5px 11px;border-left:3px solid var(--accent);background:var(--accent-soft)}
+.replybar.show{display:flex}
+.replybar .rb-k{font-family:var(--mono);font-size:9px;letter-spacing:.1em;text-transform:uppercase;
+  color:var(--accent);flex:none}
+.replybar .rb-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  font-size:12.5px;color:var(--ink-2)}
+.replybar .rb-x{width:22px;height:22px;font-size:17px;line-height:1;color:var(--ink-3)}
+.replybar .rb-x:hover{color:var(--bad)}
+
+.iconbtn.hq{font-family:var(--mono);font-size:9.5px;font-weight:700;letter-spacing:.04em;
+  color:var(--ink-3)}
+.iconbtn.hq.on{color:var(--accent)}
+#mic.on{color:#fff;background:var(--bad);border-color:var(--bad);border-radius:50%;
+  animation:pulse 1.2s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 6px rgba(200,40,40,.18)}}
+.rec{display:none;align-items:center;gap:9px;flex:1;padding:7px 0;font-family:var(--mono);
+  font-size:12px;color:var(--bad)}
+.rec.show{display:flex}
+.rec .rec-dot{width:9px;height:9px;border-radius:50%;background:var(--bad);animation:blink 1s infinite}
+.rec .rec-x{margin-left:auto;font-size:10.5px;color:var(--ink-3);text-decoration:underline}
+#input.hide{display:none}
+
+.gamebtn{position:relative;order:4;margin-left:16px}
+.gamebtn + #togglePanel{margin-left:8px}
+.gamedot{position:absolute;top:-4px;right:-4px;width:10px;height:10px;border-radius:50%;
+  border:2px solid var(--card);background:var(--ok);display:none}
+.gamedot.on{display:block}
+.gamedot.new{background:var(--warn);animation:pulse 1.2s infinite}
+.gamedot.turn{background:var(--bad);animation:pulse .9s infinite}

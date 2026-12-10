@@ -1,5 +1,7 @@
 # BPSK Net Terminal · `r7-mac`
 
+> **r7.1:** see [README_r7.1.md](README_r7.1.md) first. This file is kept for the parts of r7 that are unchanged.
+
 r7 turns the two-node r5.4 link into a network of any number of nodes on
 **one FDD channel pair**. One node becomes the **hub**: it transmits all the
 time on the downlink and tells the others exactly when they may transmit on
@@ -61,11 +63,17 @@ Each `init` prints an `add …` line. Collect them in one roster (on any one
 machine), then give every node the same `keys/roster.json`:
 
 ```
-python3 bpsk_keys.py add --addr 2 --key <hex> --name "Bench B"   # one per node
+# on the collecting machine (node 1 here): one add per other node
+python3 bpsk_keys.py add --addr 2 --key <hex> --name "Bench B"
 python3 bpsk_keys.py add --addr 3 --key <hex> --name "Bench C"
-# copy keys/roster.json to every node, then on each:
+# copy node 1's keys/roster.json to node 2 and node 3 as ./roster.json, then there:
 python3 bpsk_keys.py merge roster.json
 ```
+
+The collecting machine needs no `merge`: its `keys/roster.json` is already
+complete. `merge` only adds addresses missing from the local roster; an
+address already present with the same key is counted as *already present*,
+one with a different key is a *CONFLICT* and is kept as it was.
 
 Compare fingerprints (`python3 bpsk_keys.py show`, or `/secure` in the chat)
 across the bench. The hub admits only roster addresses. A new node later is

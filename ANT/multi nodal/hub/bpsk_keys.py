@@ -24,8 +24,9 @@ match, nobody substituted a key in transit.
 
 r7, many nodes: every node needs every other node's public key. The easy way
 is one shared roster: run `init` on each node, collect the `add` lines (or the
-roster.json files) in one place, `merge` them into one roster.json and copy
-that file to every node. A node added later is one more `init` on it and one
+roster.json files) in one place, and copy that keys/roster.json to every other
+node as ./roster.json, where `merge roster.json` adds what is missing. The
+collecting node itself needs no merge. A node added later is one more `init` on it and one
 more `add` (or merge) everywhere else - nothing else changes. The hub only
 admits addresses that are in its roster.
 
@@ -112,24 +113,39 @@ def cmd_remove(a):
 
 def cmd_merge(a):
     path, network, nodes = _roster(a.keys)
-    _, other = S.load_roster(a.file)
-    changed = 0
+    if not os.path.isfile(a.file):
+        print('error: %s does not exist (nothing merged). Copy the other '
+              'node\'s keys/roster.json here first.' % a.file)
+        return 1
+    if os.path.exists(path) and os.path.samefile(a.file, path):
+        print('error: %s is this node\'s own roster - nothing to merge.'
+              % a.file)
+        return 1
+    other_net, other = S.load_roster(a.file)
+    if other_net != network:
+        print('warning: %s is for network "%s", this roster is "%s". Keys '
+              'are bound to the network name - every node must use the same '
+              'one.' % (a.file, other_net, network))
+    added = same = conflicts = 0
     for addr, entry in sorted(other.items()):
         cur = nodes.get(addr)
-        if cur is not None and cur['public_key'] != entry['public_key']:
+        if cur is None:
+            nodes[addr] = entry
+            added += 1
+            print('address %d added, fingerprint %s'
+                  % (addr, S.fingerprint(entry['public_key'])))
+        elif cur['public_key'] == entry['public_key']:
+            same += 1
+        else:
+            conflicts += 1
             print('address %d: CONFLICT - keeping the existing key %s, the '
                   'file has %s. Remove it first if the new one is right.'
                   % (addr, S.fingerprint(cur['public_key']),
                      S.fingerprint(entry['public_key'])))
-            continue
-        if cur is None:
-            nodes[addr] = entry
-            changed += 1
-            print('address %d added, fingerprint %s'
-                  % (addr, S.fingerprint(entry['public_key'])))
     S.save_roster(path, network, nodes)
-    print('%d entries added' % changed)
-    return 0
+    print('%d added, %d already present (same key), %d conflicts - %d '
+          'entries in %s' % (added, same, conflicts, len(other), a.file))
+    return 1 if conflicts else 0
 
 
 def cmd_show(a):

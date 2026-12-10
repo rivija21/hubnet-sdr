@@ -1,0 +1,204 @@
+<div class="app">
+
+  <header>
+    <div class="brand">
+      <div class="logo">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M2 12h3l2.5-7 4 14 3-9 2 4h5.5"/>
+        </svg>
+      </div>
+      <div class="who">
+        <h1 id="title">BPSK Link Terminal</h1>
+        <div class="sub" id="subtitle">r7.1 &middot; hub-scheduled TDMA &middot; group channel &middot; differential BPSK</div>
+      </div>
+    </div>
+
+    <div class="peer">
+      <span class="peer-av" id="peerAvatar">--</span>
+      <span class="peer-txt">
+        <span class="peer-name" id="peerName">no peer selected</span>
+        <span class="peer-sub"><span class="led" id="led"></span><span id="peerState">offline</span> &middot; <span id="addrs">--</span></span>
+        <span class="sec off" id="sec" title="end-to-end encryption">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+          <span id="secText">not encrypted</span>
+        </span>
+      </span>
+    </div>
+
+    <div class="tiles">
+      <div class="tile" id="tSnr"><span class="k">SNR</span><span class="v">--<small>dB</small></span></div>
+      <div class="tile" id="tLvl"><span class="k">RX level</span><span class="v">--<small>dB</small></span></div>
+      <div class="tile" id="tTx"><span class="k">TX</span><span class="v">0<small>kb/s</small></span></div>
+      <div class="tile" id="tRx"><span class="k">RX</span><span class="v">0<small>kb/s</small></span></div>
+      <div class="tile" id="tPer"><span class="k">Frame err</span><span class="v">0<small>%</small></span></div>
+      <div class="tile" id="tQ"><span class="k">Queued</span><span class="v">0<small>frames</small></span></div>
+    </div>
+
+    <button class="iconbtn gamebtn" id="gameBtn" title="Snakes &amp; Ladders - play with everyone on the air">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3.5" y="3.5" width="17" height="17" rx="3.5"/><circle cx="8.5" cy="8.5" r="1.2" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="15.5" cy="8.5" r="1.2" fill="currentColor"/><circle cx="8.5" cy="15.5" r="1.2" fill="currentColor"/>
+      </svg>
+      <i class="gamedot" id="gameDot"></i>
+    </button>
+
+    <button class="iconbtn __TOGGLE_CLASS__" id="togglePanel" title="Link telemetry">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 13h4l3-8 4 16 3-8h4"/>
+      </svg>
+    </button>
+  </header>
+
+  <div class="banner" id="banner"><span id="bannerText"></span></div>
+
+  <div class="body">
+    <nav class="peers" id="peers">
+      <div class="net">
+        <div class="net-k">this node</div>
+        <div class="net-role" id="netRole">starting&hellip;</div>
+        <div class="net-sub" id="netSub">--</div>
+      </div>
+      <div class="plist-h">conversations <span id="onlineCount">0</span></div>
+      <div class="plist" id="plist"></div>
+    </nav>
+
+    <main class="chat">
+      <div class="stream" id="stream"><div class="col" id="col"></div></div>
+      <button class="jump" id="jump">new messages &darr;</button>
+
+      <div class="composer">
+        <div class="typingline" id="typingLine"></div>
+        <div class="replybar" id="replyBar">
+          <span class="rb-k">replying to</span>
+          <span class="rb-t" id="replyText"></span>
+          <button class="rb-x" id="replyCancel" title="Cancel the reply">&times;</button>
+        </div>
+        <div class="cwrap">
+          <span class="rec" id="rec" title="Recording a voice note - click the microphone to send it">
+            <i class="rec-dot"></i><span id="recTime">0:00</span>
+            <button class="rec-x" id="recCancel" title="Discard the recording">discard</button>
+          </span>
+          <textarea id="input" rows="1" placeholder="Select a conversation on the left&hellip;"></textarea>
+          <button class="iconbtn ghost hq" id="hq" title="Images are downscaled before sending (about 1280 px). Click to send originals.">HQ</button>
+          <button class="iconbtn ghost" id="mic" title="Record a voice note (click again to send, up to 60 s)">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>
+            </svg>
+          </button>
+          <button class="iconbtn ghost" id="attach" title="Attach a file">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21.4 11.05 12.25 20.2a5.5 5.5 0 0 1-7.78-7.78l9.19-9.19a3.67 3.67 0 0 1 5.18 5.18l-9.2 9.19a1.83 1.83 0 0 1-2.59-2.59l8.49-8.48"/>
+            </svg>
+          </button>
+          <button class="send" id="send" disabled title="Send">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 12h14M12 6l6 6-6 6"/>
+            </svg>
+          </button>
+        </div>
+        <div class="chint">
+          <span><b>Enter</b> send</span>
+          <span><b>Shift+Enter</b> newline</span>
+          <span><b>/to all</b> group</span>
+          <span><b>/mac</b> network</span>
+          <span><b>/group</b> group keys</span>
+          <span>hover a message to reply or react</span>
+          <span>drag, drop or paste to attach</span>
+          <span class="cap" id="cap">frag 256 B &middot; SR window 128 &middot; 250 kb/s</span>
+        </div>
+        <input type="file" id="file" hidden multiple>
+      </div>
+    </main>
+
+    <aside id="panel" class="__PANEL_CLASS__">
+      <div class="pane">
+        <h2>Throughput <span id="thNow">0 / 0 kb/s</span></h2>
+        <div class="legend"><span class="tx">TX goodput</span><span class="rx">RX goodput</span></div>
+        <canvas class="spark" id="sparkTp"></canvas>
+      </div>
+
+      <div class="pane">
+        <h2>Signal quality <span id="snrNow">-- dB</span></h2>
+        <canvas class="spark" id="sparkSnr"></canvas>
+      </div>
+
+      <div class="pane">
+        <h2>Network (MAC) <span id="macNow">--</span></h2>
+        <div class="kvs">
+          <div class="kv"><span>role</span><span id="mRole">--</span></div>
+          <div class="kv"><span>hub / term</span><span id="mHub">--</span></div>
+          <div class="kv"><span>cycle / lead</span><span id="mCycle">--</span></div>
+          <div class="kv"><span>downlink / uplink</span><span id="mFreq">--</span></div>
+          <div class="kv"><span>loop latency</span><span id="mLam">--</span></div>
+          <div class="kv"><span>last ranging error</span><span id="mErr">--</span></div>
+          <div class="kv"><span>MAPs tx / rx / missed</span><span id="mMaps">0 / 0 / 0</span></div>
+          <div class="kv"><span>bursts tx / rx</span><span id="mBursts">0 / 0</span></div>
+          <div class="kv"><span>contention ok / collided</span><span id="mCont">0 / 0</span></div>
+          <div class="kv"><span>relayed / dropped</span><span id="mRelay">0 / 0</span></div>
+          <div class="kv"><span>late grants / listens</span><span id="mLate">0 / 0</span></div>
+        </div>
+        <div class="mtable" id="mMembers"></div>
+      </div>
+
+      <div class="pane">
+        <h2>Group channel <span id="gNow">--</span></h2>
+        <div class="kvs">
+          <div class="kv"><span>protection</span><span id="gProt">--</span></div>
+          <div class="kv"><span>my key id / signing key</span><span id="gKid">--</span></div>
+          <div class="kv"><span>my key at / theirs here</span><span id="gKeys">--</span></div>
+          <div class="kv"><span>sent / resent / echoed</span><span id="gTx">0 / 0 / 0</span></div>
+          <div class="kv"><span>received / duplicates</span><span id="gRx">0 / 0</span></div>
+          <div class="kv"><span>NACKs / asked origin / lost</span><span id="gRep">0 / 0 / 0</span></div>
+          <div class="kv"><span>echo SRTT / timeout</span><span id="gRtt">--</span></div>
+          <div class="kv"><span>auth failures / unsigned</span><span id="gBad">0 / 0</span></div>
+        </div>
+      </div>
+
+      <div class="pane">
+        <h2>ARQ &amp; framing</h2>
+        <div class="grid">
+          <div class="cell"><span class="k">TX frames</span><span class="v" id="cTxF">0</span></div>
+          <div class="cell"><span class="k">RX valid</span><span class="v" id="cRxOk">0</span></div>
+          <div class="cell warn"><span class="k">Retransmits</span><span class="v" id="cRetx">0</span></div>
+          <div class="cell bad"><span class="k">CRC fails</span><span class="v" id="cRxBad">0</span></div>
+          <div class="cell"><span class="k">ACK tx / rx</span><span class="v" id="cAck">0 / 0</span></div>
+          <div class="cell"><span class="k">Duplicates</span><span class="v" id="cDup">0</span></div>
+          <div class="cell bad"><span class="k">Dropped</span><span class="v" id="cDrop">0</span></div>
+          <div class="cell warn"><span class="k">Frags lost</span><span class="v" id="cFrag">0</span></div>
+        </div>
+        <div class="kvs">
+          <div class="kv"><span>frame error rate</span><span id="kPer">0.00 %</span></div>
+          <div class="kv"><span>queued frames</span><span id="kQ">0</span></div>
+          <div class="kv"><span>file repair rounds</span><span id="kRounds">0</span></div>
+          <div class="kv"><span>SR window / in flight</span><span id="kWin">-- / 0</span></div>
+          <div class="kv"><span>RTO / SRTT to peer</span><span id="kRto">--</span></div>
+          <div class="kv"><span>fast retx / skipped</span><span id="kFast">0 / 0</span></div>
+          <div class="kv"><span>payload tx / rx</span><span id="kBytes">0 / 0</span></div>
+          <div class="kv"><span>uptime</span><span id="kUp">0 s</span></div>
+          <div class="kv"><span>link build</span><span id="kRev">--</span></div>
+        </div>
+      </div>
+
+      <div class="pane">
+        <h2>Encryption <span id="secNow">--</span></h2>
+        <div class="kvs">
+          <div class="kv"><span>suite</span><span id="sSuite">--</span></div>
+          <div class="kv"><span>crypto backend</span><span id="sBackend">--</span></div>
+          <div class="kv"><span>my key</span><span id="sMine">--</span></div>
+          <div class="kv"><span>peer key</span><span id="sPeer">--</span></div>
+          <div class="kv"><span>session age</span><span id="sAge">--</span></div>
+          <div class="kv"><span>next rekey</span><span id="sRekey">--</span></div>
+          <div class="kv"><span>sessions set up</span><span id="sCount">0</span></div>
+          <div class="kv"><span>sealed tx / opened rx</span><span id="sFrames">0 / 0</span></div>
+          <div class="kv"><span>auth failures / replays</span><span id="sBad">0 / 0</span></div>
+          <div class="kv"><span>unencrypted refused</span><span id="sPlain">0</span></div>
+        </div>
+      </div>
+
+      <div class="pane logpane">
+        <h2>Link log</h2>
+        <div id="log"></div>
+      </div>
+    </aside>
+  </div>
+  <div class="gameov" id="gameOv" aria-hidden="true"></div>
+</div>

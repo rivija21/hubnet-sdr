@@ -37,6 +37,7 @@ import os
 import random
 import struct
 
+import bpsk_group as GR
 import bpsk_link as L
 import bpsk_phy as P
 
@@ -322,7 +323,12 @@ class Mac(object):
                           listens=0,
                           elections=0, lead_raised=0, rx_bad=0,
                           grants_rx=0, frames_up=0, frames_down=0,
-                          bytes_up=0, bytes_down=0, notme=0)
+                          bytes_up=0, bytes_down=0, notme=0,
+                          g_relayed=0, g_drop=0, g_nack_rx=0, g_repaired=0,
+                          g_gone=0)
+        # r7.1: recent reliable group frames, kept in every role so that a
+        # member that becomes hub can answer repair requests at once.
+        self.gcache = GR.GroupCache()
         self._lam_store = self._load_state()
         self._reset_member()
         self._reset_hub()
@@ -379,6 +385,11 @@ class Mac(object):
     # -------------------------------------------------------- reachability
     def reachable(self, dst):
         """Can a frame to dst be delivered right now?"""
+        if dst == L.BROADCAST:
+            # r7.1 group frames: on the network at all.
+            return self.role == ROLE_HUB or (self.role == ROLE_MEMBER
+                                             and self.admitted
+                                             and self.hub is not None)
         if dst == self.my_addr:
             return False
         if self.role == ROLE_HUB:
@@ -545,6 +556,10 @@ class Mac(object):
                 self._hub_uphdr(frm, sync, meta or {}, now)
             elif ftype == L.FT_MAP:
                 self._hub_heard_map(frm)
+            elif ftype == L.FT_GROUP:
+                self._hub_group(frm, raw, now)
+            elif ftype == L.FT_GCTL:
+                self._hub_gctl(frm, now)
             else:
                 self._hub_data(frm, raw, now)
             return
@@ -552,6 +567,18 @@ class Mac(object):
             self._on_map(frm, sync, now)
         elif ftype == L.FT_UPHDR:
             return
+        elif ftype in (L.FT_GROUP, L.FT_GCTL):
+            # Broadcast group traffic, our own echo included: the echo is
+            # how the sender learns that the hub relayed its frame.
+            if frm['dst'] != L.BROADCAST:
+                self.stats['notme'] += 1
+                return
+            if ftype == L.FT_GROUP:
+                self.gcache.put(raw, frm)
+            self.stats['frames_down'] += 1
+            self.stats['bytes_down'] += len(raw)
+            if self.app is not None:
+                self.app.mac_rx(frm, now)
         else:
             if frm['dst'] not in (self.my_addr, L.BROADCAST):
                 self.stats['notme'] += 1
@@ -679,13 +706,91 @@ class Mac(object):
             if self.relay_bytes + cost > limit:
                 self.stats['relay_drop'] += 1
                 return
-            self.relay_q.append((bytes(raw), dst, cost))
+            self.relay_q.append((bytes(raw), dst, cost, None))
             self.relay_bytes += cost
             # Noted when queued, not when sent: the MAP built before the
             # relay goes out must already grant the receiver its ACK slot.
             self.members[dst].owed = self._uplink_cycle()
             return
         self.stats['unknown_dst'] += 1
+
+    # ------------------------------------------------------ hub: group
+    def _relay_limit(self):
+        return self.cfg.relay_limit * self.cfg.cycle / P.SAMPLES_PER_BYTE
+
+    def _relay_group(self, raw, key=None):
+        """Queue a broadcast frame for the downlink, once."""
+        cost = frame_cost(len(raw))
+        if self.relay_bytes + cost > self._relay_limit():
+            self.stats['g_drop'] += 1
+            return False
+        self.relay_q.append((bytes(raw), L.BROADCAST, cost, key))
+        self.relay_bytes += cost
+        return True
+
+    def _hub_group(self, frm, raw, now):
+        """A member's group frame: cache it, relay it once, keep a copy."""
+        src = frm['src']
+        if src not in self.members:
+            self.stats['unknown_src'] += 1
+            return
+        h = GR.parse_head(frm['payload'])
+        if frm['dst'] != L.BROADCAST or h is None or h[0] != src:
+            self.stats['rx_bad'] += 1
+            return
+        self.stats['frames_up'] += 1
+        self.stats['bytes_up'] += len(raw)
+        key = self.gcache.put(raw, frm)
+        raw = bytes(raw)
+        if key is not None and any(r[3] == key and r[0] == raw
+                                   for r in self.relay_q):
+            pass                         # a resend of a frame still queued
+        elif self._relay_group(raw, key):
+            self.stats['g_relayed'] += 1
+        # Dropped for lack of room: no echo, so the sender sends it again.
+        if self.app is not None:
+            self.app.mac_rx(frm, now)
+
+    def _hub_gctl(self, frm, now):
+        """A member asks for group frames it missed."""
+        if frm['src'] not in self.members or frm['dst'] != self.my_addr:
+            return
+        sub, entries = GR.unpack_gctl(frm['payload'])
+        if sub != GR.GC_NACK:
+            return
+        self.stats['g_nack_rx'] += 1
+        queued = {r[3] for r in self.relay_q if r[3] is not None}
+        gone = {}
+        budget = 64
+        for origin, kid, first, n in entries:
+            for c in range(first, first + n):
+                key = (origin, kid, c)
+                if key in queued:
+                    continue
+                copies = self.gcache.get(key)
+                if not copies:
+                    gone.setdefault((origin, kid), []).append(c)
+                    continue
+                if budget <= 0:
+                    continue             # asked again on its next NACK
+                # Every distinct copy: the MAC cannot tell junk from the
+                # genuine frame, the receiver can.
+                for raw in copies:
+                    if self._relay_group(raw, key):
+                        budget -= 1
+                        self.stats['g_repaired'] += 1
+                queued.add(key)
+        if gone:
+            out = []
+            for (o, k), cs in sorted(gone.items()):
+                for first, n in GR.ranges(cs):
+                    out.append((o, k, first, n))
+            for i in range(0, len(out), GR.MAX_GENTRIES):
+                self.stats['g_gone'] += 1
+                self._relay_group(L.build(
+                    L.FT_GCTL, L.BROADCAST, self.my_addr, 0, 0,
+                    GR.pack_gctl(GR.GC_GONE, out[i:i + GR.MAX_GENTRIES]),
+                    0, i & 0xFF))
 
     def _drop_member(self, addr, why):
         if self.members.pop(addr, None) is not None:
@@ -773,7 +878,7 @@ class Mac(object):
         for src in order:
             if src == 'relay':
                 if self.relay_q and self.relay_q[0][2] <= room:
-                    raw, dst, cost = self.relay_q.pop(0)
+                    raw, dst, cost, _ = self.relay_q.pop(0)
                     self.relay_bytes -= cost
                     self.stats['relayed'] += 1
                     self.dl_toggle = not self.dl_toggle
@@ -782,11 +887,20 @@ class Mac(object):
                 frames = self.app.mac_pull(room, now, max_frames=1)
                 if frames:
                     raw = frames[0]
-                    _, dst, _ = L.peek(raw)
+                    ftype, dst, _ = L.peek(raw)
                     m = self.members.get(dst)
                     if m is not None:
                         m.owed = self._uplink_cycle()
                     self.dl_toggle = not self.dl_toggle
+                    if ftype == L.FT_GROUP:
+                        # Our own group frame: cached for repairs, and the
+                        # hub's echo is immediate.
+                        try:
+                            frm = L.parse(raw)
+                        except L.BadFrame:
+                            return raw
+                        self.gcache.put(raw, frm)
+                        self.app.mac_rx(frm, now)
                     return raw
         return None
 
@@ -1244,7 +1358,8 @@ class Mac(object):
                                   'bursts': m.bursts,
                                   'heard': self._uplink_cycle() - m.last_heard}
                          for a, m in list(self.members.items())},
-                     relay_q=len(self.relay_q), relay_bytes=self.relay_bytes)
+                     relay_q=len(self.relay_q), relay_bytes=self.relay_bytes,
+                     gcache=len(self.gcache))
         elif self.hub is not None:
             s.update(cycle=self.hub.get('n'), lead=self.hub['L'],
                      C=self.hub['C'], admitted=self.admitted, lam=self.lam,

@@ -69,7 +69,8 @@ class SimRadio(object):
 class FrameSim(object):
     def __init__(self, root=None, security=True, loss=0.0, step=4096,
                  seed=1, capture_db=8.0, mac_kw=None, network='sim-lab',
-                 lat=(30000, 70000), ppm=20.0, window=128, frag_size=256):
+                 lat=(30000, 70000), ppm=20.0, window=128, frag_size=256,
+                 history=False):
         self.rng = random.Random(seed)
         random.seed(seed)
         self.root = root or tempfile.mkdtemp(prefix='r7sim_')
@@ -85,6 +86,7 @@ class FrameSim(object):
         self.ppm = ppm
         self.window = window
         self.frag_size = frag_size
+        self.history = history
         self.g = 0.0
         self.radios = {}
         self.air_frames = {}             # freq -> sorted list of frame records
@@ -120,7 +122,7 @@ class FrameSim(object):
             keys_dir=self.keys.get(addr), security=self.security,
             mac_cfg=cfg, retune=radio.retune, modem=False, fs=FS,
             rng=random.Random(self.rng.random()), window=self.window,
-            frag_size=self.frag_size)
+            frag_size=self.frag_size, history=self.history)
         radio.node = node
         radio.cut = self.g
         self.radios[addr] = radio

@@ -5,6 +5,7 @@ than argument:
 
     ChaCha20-Poly1305 AEAD   RFC 8439
     X25519 key agreement     RFC 7748
+    Ed25519 signatures       RFC 8032 (r7.1: group messages)
     HMAC-SHA256 / HKDF       RFC 2104 / RFC 5869 (in the Noise form)
 
 Two interchangeable backends produce identical bytes:
@@ -13,7 +14,8 @@ Two interchangeable backends produce identical bytes:
                       importable. Microseconds per frame.
   * 'pure-python'   - the code below, standard library only, so a lab machine
                       needs nothing installed. ~0.3 ms to seal a 256-byte
-                      frame, a few ms per X25519 operation.
+                      frame, a few ms per X25519 operation, a few ms per
+                      Ed25519 signature and ~10 ms per verification.
 
 Force one with BPSK_CRYPTO=pure or BPSK_CRYPTO=native in the environment.
 Both are checked against the RFC test vectors by test_crypto.py, and against
@@ -33,10 +35,12 @@ import struct
 
 __all__ = ['BACKEND', 'aead_encrypt', 'aead_decrypt', 'x25519',
            'x25519_base', 'generate_private', 'hkdf2', 'sha256',
-           'AuthError', 'self_test', 'KEY_LEN', 'TAG_LEN']
+           'ed25519_public', 'ed25519_sign', 'ed25519_verify',
+           'AuthError', 'self_test', 'KEY_LEN', 'TAG_LEN', 'SIG_LEN']
 
 KEY_LEN = 32
 TAG_LEN = 16
+SIG_LEN = 64
 MASK32 = 0xFFFFFFFF
 
 
@@ -203,6 +207,160 @@ _BASE = (9).to_bytes(32, 'little')
 
 
 # --------------------------------------------------------------------------
+# Ed25519 (RFC 8032 section 5.1), extended twisted Edwards coordinates
+# --------------------------------------------------------------------------
+_EP = 2 ** 255 - 19
+_EL = 2 ** 252 + 27742317777372353535851937790883648493
+_ED = -121665 * pow(121666, _EP - 2, _EP) % _EP
+_ED2 = 2 * _ED % _EP
+_ESQRTM1 = pow(2, (_EP - 1) // 4, _EP)
+
+
+def _e_add(p, q):
+    """Unified addition, 'add-2008-hwcd-3' for a = -1."""
+    x1, y1, z1, t1 = p
+    x2, y2, z2, t2 = q
+    a = (y1 - x1) * (y2 - x2) % _EP
+    b = (y1 + x1) * (y2 + x2) % _EP
+    c = t1 * _ED2 * t2 % _EP
+    d = 2 * z1 * z2 % _EP
+    e, f, g, h = b - a, d - c, d + c, b + a
+    return (e * f % _EP, g * h % _EP, f * g % _EP, e * h % _EP)
+
+
+def _e_double(p):
+    """'dbl-2008-hwcd' for a = -1."""
+    x1, y1, z1, _ = p
+    a = x1 * x1 % _EP
+    b = y1 * y1 % _EP
+    c = 2 * z1 * z1 % _EP
+    h = a + b
+    e = h - (x1 + y1) * (x1 + y1)
+    g = a - b
+    f = c + g
+    return (e * f % _EP, g * h % _EP, f * g % _EP, e * h % _EP)
+
+
+_E_ZERO = (0, 1, 1, 0)
+
+
+def _e_recover_x(y, sign):
+    if y >= _EP:
+        return None
+    x2 = (y * y - 1) * pow(_ED * y * y + 1, _EP - 2, _EP) % _EP
+    if x2 == 0:
+        return None if sign else 0
+    x = pow(x2, (_EP + 3) // 8, _EP)
+    if (x * x - x2) % _EP:
+        x = x * _ESQRTM1 % _EP
+    if (x * x - x2) % _EP:
+        return None
+    if (x & 1) != sign:
+        x = _EP - x
+    return x
+
+
+def _e_decode(s):
+    if len(s) != 32:
+        return None
+    y = int.from_bytes(s, 'little')
+    sign = y >> 255
+    y &= (1 << 255) - 1
+    x = _e_recover_x(y, sign)
+    if x is None:
+        return None
+    return (x, y, 1, x * y % _EP)
+
+
+def _e_encode(p):
+    x, y, z, _ = p
+    zi = pow(z, _EP - 2, _EP)
+    x, y = x * zi % _EP, y * zi % _EP
+    return (y | ((x & 1) << 255)).to_bytes(32, 'little')
+
+
+def _e_equal(p, q):
+    return ((p[0] * q[2] - q[0] * p[2]) % _EP == 0
+            and (p[1] * q[2] - q[1] * p[2]) % _EP == 0)
+
+
+_EG_Y = 4 * pow(5, _EP - 2, _EP) % _EP
+_EG = (_e_recover_x(_EG_Y, 0), _EG_Y, 1,
+       _e_recover_x(_EG_Y, 0) * _EG_Y % _EP)
+_EG_TABLE = []                       # 2^i * G, built on first use
+
+
+def _e_base_mul(k):
+    if not _EG_TABLE:
+        q = _EG
+        for _ in range(256):
+            _EG_TABLE.append(q)
+            q = _e_double(q)
+    r = _E_ZERO
+    i = 0
+    while k:
+        if k & 1:
+            r = _e_add(r, _EG_TABLE[i])
+        k >>= 1
+        i += 1
+    return r
+
+
+def _e_mul(k, p):
+    """Variable-base scalar multiplication, 4-bit fixed window."""
+    table = [_E_ZERO, p]
+    for _ in range(14):
+        table.append(_e_add(table[-1], p))
+    r = _E_ZERO
+    for shift in range(252, -1, -4):
+        r = _e_double(_e_double(_e_double(_e_double(r))))
+        nib = (k >> shift) & 15
+        if nib:
+            r = _e_add(r, table[nib])
+    return r
+
+
+def _e_secret(seed):
+    h = hashlib.sha512(seed).digest()
+    a = int.from_bytes(h[:32], 'little')
+    a &= (1 << 254) - 8
+    a |= 1 << 254
+    return a, h[32:]
+
+
+def _py_ed_public(seed):
+    a, _ = _e_secret(seed)
+    return _e_encode(_e_base_mul(a))
+
+
+def _py_ed_sign(seed, msg):
+    a, prefix = _e_secret(seed)
+    pub = _e_encode(_e_base_mul(a))
+    r = int.from_bytes(hashlib.sha512(prefix + msg).digest(), 'little') % _EL
+    big_r = _e_encode(_e_base_mul(r))
+    k = int.from_bytes(hashlib.sha512(big_r + pub + msg).digest(),
+                       'little') % _EL
+    s = (r + k * a) % _EL
+    return big_r + s.to_bytes(32, 'little')
+
+
+def _py_ed_verify(pub, msg, sig):
+    """Cofactorless check [s]B == R + [k]A, as OpenSSL does it."""
+    if len(pub) != 32 or len(sig) != 64:
+        return False
+    a_pt = _e_decode(pub)
+    r_pt = _e_decode(sig[:32])
+    if a_pt is None or r_pt is None:
+        return False
+    s = int.from_bytes(sig[32:], 'little')
+    if s >= _EL:
+        return False
+    k = int.from_bytes(hashlib.sha512(sig[:32] + pub + msg).digest(),
+                       'little') % _EL
+    return _e_equal(_e_base_mul(s), _e_add(r_pt, _e_mul(k, a_pt)))
+
+
+# --------------------------------------------------------------------------
 # Backend selection
 # --------------------------------------------------------------------------
 def _load_native():
@@ -238,17 +396,48 @@ def _load_native():
     return enc, dec, dh
 
 
+def _load_native_ed():
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import (
+        Ed25519PrivateKey, Ed25519PublicKey)
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.exceptions import InvalidSignature
+
+    raw = serialization.Encoding.Raw
+    rawpub = serialization.PublicFormat.Raw
+
+    def public(seed):
+        return Ed25519PrivateKey.from_private_bytes(seed).public_key() \
+            .public_bytes(raw, rawpub)
+
+    def sign(seed, msg):
+        return Ed25519PrivateKey.from_private_bytes(seed).sign(msg)
+
+    def verify(pub, msg, sig):
+        if len(pub) != 32 or len(sig) != 64:
+            return False
+        try:
+            Ed25519PublicKey.from_public_bytes(pub).verify(sig, msg)
+            return True
+        except (InvalidSignature, ValueError):
+            return False
+    return public, sign, verify
+
+
 _choice = os.environ.get('BPSK_CRYPTO', '').strip().lower()
 BACKEND = 'pure-python'
 _enc, _dec, _dh = _py_encrypt, _py_decrypt, _py_x25519
+_ed_pub, _ed_sign, _ed_verify = _py_ed_public, _py_ed_sign, _py_ed_verify
 if _choice != 'pure':
     try:
         _enc, _dec, _dh = _load_native()
+        _ed_pub, _ed_sign, _ed_verify = _load_native_ed()
         BACKEND = 'cryptography'
     except Exception:                                    # noqa: BLE001
         if _choice == 'native':
             raise
         _enc, _dec, _dh = _py_encrypt, _py_decrypt, _py_x25519
+        _ed_pub, _ed_sign, _ed_verify = (_py_ed_public, _py_ed_sign,
+                                         _py_ed_verify)
 
 
 # --------------------------------------------------------------------------
@@ -279,6 +468,21 @@ def x25519_base(private):
 
 def generate_private():
     return os.urandom(32)
+
+
+def ed25519_public(seed):
+    """Ed25519 public key (32 bytes) of a 32-byte private seed."""
+    return _ed_pub(bytes(seed))
+
+
+def ed25519_sign(seed, msg):
+    """Ed25519 signature (64 bytes, deterministic) of msg."""
+    return _ed_sign(bytes(seed), bytes(msg))
+
+
+def ed25519_verify(pub, msg, sig):
+    """True if sig is a valid Ed25519 signature of msg under pub."""
+    return _ed_verify(bytes(pub), bytes(msg), bytes(sig))
 
 
 def sha256(data):
@@ -316,3 +520,12 @@ def self_test():
                          'e07e21c947d19e3376f09b3c1e161742')
     if x25519(a, b_pub) != want:
         raise RuntimeError('X25519 known-answer test failed (%s)' % BACKEND)
+    seed = bytes.fromhex('4ccd089b28ff96da9db6c346ec114e0f'
+                         '5b8a319f35aba624da8cf6ed4fb8a6fb')
+    sig = bytes.fromhex('92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da'
+                        '085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c00')
+    pub = ed25519_public(seed)
+    if (ed25519_sign(seed, b'\x72') != sig
+            or not ed25519_verify(pub, b'\x72', sig)
+            or ed25519_verify(pub, b'\x73', sig)):
+        raise RuntimeError('Ed25519 known-answer test failed (%s)' % BACKEND)

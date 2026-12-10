@@ -123,11 +123,18 @@ def t_relay_is_blind():
     blob = b''.join(f['payload'] for f in relayed)
     check('neither the text nor the file name appears on the downlink',
           secret.encode() not in blob and b'plans.txt' not in blob)
-    check('the hub never handed it to its own application', secret not in
-          inbox(sim.app(hub)) and sim.app(hub).link.rx.get(a) is None)
+    # r7.1: A legitimately talks to the hub and to C pairwise (it hands
+    # them its group key), so the check is on content: nothing of the A -> B
+    # conversation reached their applications.
+    def got_any(app):
+        return (secret in inbox(app)
+                or any(m.get('kind') == 'file'
+                       and (m.get('file') or {}).get('name') == 'plans.txt'
+                       for m in app.messages if m.get('dir') == 'in'))
+    check('the hub never handed it to its own application',
+          not got_any(sim.app(hub)))
     check('a third node (%d, in the roster) opened nothing from A' % c,
-          secret not in inbox(sim.app(c))
-          and sim.app(c).link.rx.get(a) is None)
+          not got_any(sim.app(c)))
 
 
 def t_forgery_and_replay():

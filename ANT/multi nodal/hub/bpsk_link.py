@@ -45,7 +45,7 @@ import struct
 import zlib
 from collections import OrderedDict, deque
 
-VERSION = 2
+VERSION = 3              # r7.1: 3 (group frames); r7: 2
 HDR_LEN = 10
 CRC_LEN = 4
 SCRAM_LEN = 1        # clear-text scrambler offset byte
@@ -68,16 +68,19 @@ FT_HS_RESP = 0xA           # Noise KK handshake, message 2
 # 0xB-0xC belong to bpsk_mac and never reach LinkState or SecureLink.
 FT_MAP = 0xB               # hub -> everyone: uplink grants, members, timing
 FT_UPHDR = 0xC             # member -> hub: first frame of every uplink burst
+# 0xD-0xE belong to bpsk_group (r7.1) and never reach LinkState.
+FT_GROUP = 0xD             # broadcast group frame, sealed with a sender key
+FT_GCTL = 0xE              # group repair control: NACK (to hub), GONE (from it)
 
 FT_NAME = {FT_IDLE: 'IDLE', FT_DATA: 'DATA', FT_ACK: 'ACK',
            FT_FILE_START: 'FILE_START', FT_FILE_DATA: 'FILE_DATA',
            FT_FILE_END: 'FILE_END', FT_FILE_NACK: 'FILE_NACK',
            FT_FILE_DONE: 'FILE_DONE', FT_SEALED: 'SEALED',
            FT_HS_INIT: 'HS_INIT', FT_HS_RESP: 'HS_RESP', FT_MAP: 'MAP',
-           FT_UPHDR: 'UPHDR'}
+           FT_UPHDR: 'UPHDR', FT_GROUP: 'GROUP', FT_GCTL: 'GCTL'}
 
-REVISION = 'r7-mac'
-WIRE_COMPAT = 'r7'
+REVISION = 'r7.1-group'
+WIRE_COMPAT = 'r7.1'
 
 MAX_NACK_INDICES = 120     # fragment indices that fit in one NACK frame
 
@@ -146,13 +149,17 @@ def _scramble(data, offset):
 
 HELP = (
     "commands:\n"
-    "  <text>              send a text message to the selected peer\n"
-    "  /to <addr>          select the peer\n"
+    "  <text>              send a text message to the selected conversation\n"
+    "  /to <addr>          talk to one peer (end-to-end sealed per pair)\n"
+    "  /to all             talk to everyone on the air (group channel)\n"
     "  /peers              who is reachable\n"
-    "  /sendfile <path>    segment and send a file to the selected peer\n"
+    "  /sendfile <path>    send a file to the selected conversation\n"
+    "  /game new|join|start|roll|cancel   Snakes & Ladders (group)\n"
     "  /stats              print link counters\n"
     "  /mac                MAC state: role, hub, members, ranging\n"
-    "  /secure             encryption status, key fingerprints\n"
+    "  /secure [addr]      encryption status, key fingerprints\n"
+    "  /group              group channel: keys, repairs, losses\n"
+    "  /clear              clear the transcript and the stored history\n"
     "  /help               this list"
 )
 
@@ -520,13 +527,15 @@ class LinkState(object):
         return out
 
     # ------------------------------------------------------------------ pull
-    def pull(self, now, fits, max_frames=None):
+    def pull(self, now, fits, max_frames=None, bulk=True, urgent=True):
         """Hand the MAC the most urgent frames that fit.
 
         fits(link_frame_len) -> bool must consume the frame's airtime from the
         caller's budget when it returns True. Order: owed SACKs, due
         retransmissions, window syncs, high priority, bulk - destinations
-        round-robin within each class.
+        round-robin within each class. r7.1: urgent=False skips everything
+        but bulk and bulk=False skips bulk, so the app can put the group
+        channel's frames between the two.
         """
         out = []
         sent = [0]
@@ -540,6 +549,8 @@ class LinkState(object):
             self.stats['tx_frames'] += 1
             self.stats['tx_bytes'] += len(frame) + self.seal_overhead
 
+        if not urgent:
+            return self._pull_new(out, now, fits, ('txq',), room, emit)
         # 1. SACKs we owe.
         for src in list(self._ack_due):
             if not room():
@@ -612,7 +623,13 @@ class LinkState(object):
             p.sync_next = now + 0.5
             emit(frame, dst)
         # 4./5. New frames: high priority first, then bulk.
-        for queue_name in ('txq_hi', 'txq'):
+        return self._pull_new(out, now, fits,
+                              ('txq_hi', 'txq') if bulk else ('txq_hi',),
+                              room, emit)
+
+    def _pull_new(self, out, now, fits, queues, room, emit):
+        order = list(self._rr)
+        for queue_name in queues:
             progress = True
             while progress:
                 progress = False

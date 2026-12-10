@@ -78,6 +78,7 @@ class Node(object):
         mac.app = app
         app.reachable = mac.reachable
         app.mac_info = mac.snapshot
+        app.hub_addr = mac.hub_addr
         self.fs = float(fs)
         self.rx = P.Receiver(fs=fs) if modem else None
         self.tx = TxRenderer() if modem else None
@@ -128,12 +129,13 @@ class Node(object):
 def make_node(my_addr, nick=None, store_dir=None, keys_dir=None,
               security=True, mac_cfg=None, retune=None, modem=True,
               fs=1e6, state_path=None, rng=None, window=128, frag_size=256,
-              max_retries=5, create_keys=False):
+              max_retries=5, create_keys=False, history=True):
     """Build a complete node (app + MAC [+ modem])."""
     app = bpsk_app.ChatApp(my_addr=my_addr, nick=nick, store_dir=store_dir,
                            max_retries=max_retries, frag_size=frag_size,
                            security=security, keys_dir=keys_dir,
-                           create_keys=create_keys, window=window)
+                           create_keys=create_keys, window=window,
+                           history=history)
     roster = None
     if app.sec is not None:
         roster = [a for a in app.sec.keys.nodes]

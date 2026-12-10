@@ -1,5 +1,7 @@
 # r7 — hub-scheduled multi-node MAC · protocol specification
 
+> **r7.1:** this document is the base specification. [SPEC_r7.1.md](SPEC_r7.1.md) describes what r7.1 changes and adds (group channel, game, chat extras, link version 3).
+
 Status: **matches the code in this directory** (`REVISION = 'r7-mac'`). Every
 number below is either a default in the code or a result from the test suites
 (§15). Nothing here has been run on the E200s yet; §15.3 lists what to check

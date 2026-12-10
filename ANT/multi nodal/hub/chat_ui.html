@@ -268,6 +268,196 @@ aside:not(.open){display:none}
 @media(max-width:960px){.peers{width:72px}.pmeta,.net-sub,.plist-h{display:none}
   .net{padding:12px 8px}.net-k{display:none}.net-role{font-size:0}.net-role .tag{font-size:8px}}
 
+/* r7.1: Everyone row, replies, reactions, typing, voice notes, game button.
+   Shared by every theme - only the variables all four define. */
+.prow.grp .pav{background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}
+.prow.grp.sel .pav{background:var(--accent);color:var(--card)}
+.pdiv{height:1px;background:var(--line);margin:6px 10px 8px}
+.plist-h span{font-size:9px}
+
+.bubble{position:relative}
+.acts{position:absolute;top:-12px;right:6px;display:none;gap:2px;z-index:3;
+  background:var(--card);border:1px solid var(--line-2);padding:2px;
+  box-shadow:0 4px 12px -6px rgba(0,0,0,.35)}
+.row:hover .acts,.acts:focus-within{display:flex}
+.act{width:24px;height:22px;display:grid;place-items:center;color:var(--ink-2)}
+.act:hover{background:var(--accent-soft);color:var(--accent)}
+@media(hover:none){.acts{display:flex;position:static;width:max-content;margin:-2px 0 4px auto}}
+
+.quote{display:flex;flex-direction:column;align-items:flex-start;gap:1px;width:100%;
+  margin:2px 0 6px;padding:5px 9px;text-align:left;border-left:3px solid var(--accent);
+  background:var(--accent-soft);color:var(--ink-2);cursor:pointer;max-width:520px}
+.quote .qn{font-family:var(--mono);font-size:9.5px;letter-spacing:.04em;color:var(--accent)}
+.quote .qt{font-size:12.5px;line-height:1.4;overflow:hidden;text-overflow:ellipsis;
+  white-space:nowrap;max-width:100%}
+.row.out .quote{color:inherit}
+.row.flash .bubble{animation:flash 1.4s ease}
+@keyframes flash{0%,100%{box-shadow:none}30%{box-shadow:0 0 0 3px var(--accent)}}
+
+.reacts{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
+.rxn{display:inline-flex;align-items:center;gap:4px;padding:1px 8px 1px 6px;font-size:13px;
+  line-height:20px;border:1px solid var(--line-2);background:var(--card);color:var(--ink);
+  border-radius:11px}
+.rxn b{font-family:var(--mono);font-size:10px;font-weight:600;color:var(--ink-2)}
+.rxn.mine{border-color:var(--accent);background:var(--accent-soft)}
+.rxn:hover{border-color:var(--accent)}
+.picker{position:fixed;z-index:70;display:none;gap:2px;padding:4px;background:var(--card);
+  border:1px solid var(--line-2);border-radius:20px;box-shadow:0 10px 28px -10px rgba(0,0,0,.45)}
+.picker.show{display:flex}
+.picker button{width:34px;height:32px;font-size:19px;border-radius:16px;transition:transform .12s}
+.picker button:hover{background:var(--accent-soft);transform:scale(1.18)}
+
+.rcpt{font-family:var(--mono);font-size:9.5px;letter-spacing:.03em;cursor:help}
+.rcpt.read{color:var(--accent)}
+.meta .st.read{color:var(--accent);font-weight:700}
+
+.voice{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0 4px;padding:8px 10px;
+  border:1px solid var(--line-2);background:var(--card);max-width:460px}
+.voice .vic{width:30px;height:30px;flex:none;display:grid;place-items:center;border-radius:50%;
+  background:var(--accent);color:var(--card)}
+.voice audio{height:34px;flex:1;min-width:180px;max-width:300px}
+.voice .vmeta{font-family:var(--mono);font-size:9.5px;color:var(--ink-3);width:100%}
+.voice .vwait{font-style:italic;font-size:12.5px;color:var(--ink-3)}
+
+.typingline{max-width:860px;margin:0 auto;height:0;overflow:hidden;font-family:var(--mono);
+  font-size:10.5px;color:var(--accent);transition:height .15s}
+.typingline.show{height:18px}
+.typingline.show::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;
+  background:var(--accent);margin-right:7px;vertical-align:middle;animation:blink 1s infinite}
+@keyframes blink{50%{opacity:.25}}
+.replybar{max-width:860px;margin:0 auto 7px;display:none;align-items:center;gap:9px;
+  padding:5px 8px 5px 11px;border-left:3px solid var(--accent);background:var(--accent-soft)}
+.replybar.show{display:flex}
+.replybar .rb-k{font-family:var(--mono);font-size:9px;letter-spacing:.1em;text-transform:uppercase;
+  color:var(--accent);flex:none}
+.replybar .rb-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  font-size:12.5px;color:var(--ink-2)}
+.replybar .rb-x{width:22px;height:22px;font-size:17px;line-height:1;color:var(--ink-3)}
+.replybar .rb-x:hover{color:var(--bad)}
+
+.iconbtn.hq{font-family:var(--mono);font-size:9.5px;font-weight:700;letter-spacing:.04em;
+  color:var(--ink-3)}
+.iconbtn.hq.on{color:var(--accent)}
+#mic.on{color:#fff;background:var(--bad);border-color:var(--bad);border-radius:50%;
+  animation:pulse 1.2s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 6px rgba(200,40,40,.18)}}
+.rec{display:none;align-items:center;gap:9px;flex:1;padding:7px 0;font-family:var(--mono);
+  font-size:12px;color:var(--bad)}
+.rec.show{display:flex}
+.rec .rec-dot{width:9px;height:9px;border-radius:50%;background:var(--bad);animation:blink 1s infinite}
+.rec .rec-x{margin-left:auto;font-size:10.5px;color:var(--ink-3);text-decoration:underline}
+#input.hide{display:none}
+
+.gamebtn{position:relative;order:4;margin-left:16px}
+.gamebtn + #togglePanel{margin-left:8px}
+.gamedot{position:absolute;top:-4px;right:-4px;width:10px;height:10px;border-radius:50%;
+  border:2px solid var(--card);background:var(--ok);display:none}
+.gamedot.on{display:block}
+.gamedot.new{background:var(--warn);animation:pulse 1.2s infinite}
+.gamedot.turn{background:var(--bad);animation:pulse .9s infinite}
+
+/* r7.1: Snakes & Ladders table. A warm, classic board game look of its own,
+   independent of the chat theme. */
+.gameov{position:fixed;inset:0;z-index:80;display:none;align-items:center;justify-content:center;
+  padding:18px;background:radial-gradient(ellipse at center,rgba(40,24,10,.55),rgba(15,10,5,.82));
+  backdrop-filter:blur(3px)}
+.gameov.show{display:flex}
+.gwin{width:min(1180px,100%);max-height:100%;display:flex;flex-direction:column;overflow:hidden;
+  background:#f6ecd4;color:#3a2614;border-radius:18px;
+  box-shadow:0 40px 90px -30px rgba(0,0,0,.8),inset 0 0 0 1px rgba(255,255,255,.4);
+  font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+  animation:gpop .22s ease-out}
+@keyframes gpop{from{transform:scale(.97);opacity:0}}
+.ghead{display:flex;align-items:center;gap:10px;padding:13px 18px 11px 22px;
+  background:linear-gradient(180deg,#7a4a22,#5e3618);color:#fbe9c6;
+  border-bottom:3px solid #3e230e}
+.gtitle{display:flex;flex-direction:column;flex:1;min-width:0}
+.gt1{font-size:24px;font-weight:700;letter-spacing:.02em;text-shadow:0 2px 0 rgba(0,0,0,.35)}
+.gt1 em{font-style:italic;color:#ffcf6e}
+.gt2{font-size:12px;font-style:italic;opacity:.8}
+.gbtn{font-family:inherit;cursor:pointer;border:none;border-radius:10px;padding:9px 14px;
+  font-size:15px;font-weight:700;color:#fff8e8;background:linear-gradient(180deg,#c0392b,#962d22);
+  box-shadow:0 3px 0 #6b1f17,0 6px 14px -6px rgba(0,0,0,.45);transition:transform .08s}
+.gbtn:hover{filter:brightness(1.07)}
+.gbtn:active{transform:translateY(2px);box-shadow:0 1px 0 #6b1f17}
+.gbtn:disabled{filter:grayscale(.7) brightness(.95);opacity:.6;cursor:default;transform:none}
+.gbtn.ghost{background:none;box-shadow:none;color:#fbe9c6;padding:6px 9px;font-size:22px;line-height:1}
+.ghead .gbtn.ghost:hover{background:rgba(255,255,255,.12)}
+.gbtn.big{width:100%;margin-top:10px}
+.gbtn.small{font-size:12px;font-weight:600;padding:6px;color:#7a4a22;background:none;box-shadow:none;
+  width:100%;margin-top:6px;text-decoration:underline}
+.gbtn.roll{width:100%;margin-top:12px;padding:14px;font-size:19px;
+  background:linear-gradient(180deg,#2e8b57,#22693f);box-shadow:0 4px 0 #154428,0 8px 16px -6px rgba(0,0,0,.5)}
+.gbtn.roll small{font-size:10px;font-weight:600;opacity:.75;margin-left:6px;letter-spacing:.08em;
+  text-transform:uppercase;font-family:ui-monospace,Menlo,monospace}
+.gbody{display:flex;gap:18px;padding:18px;min-height:0;overflow:auto}
+.gboardwrap{position:relative;flex:1;min-width:0;display:flex;justify-content:center;align-items:flex-start}
+.gboard{width:100%;max-width:min(76vh,700px);height:auto;display:block;
+  filter:drop-shadow(0 18px 24px rgba(60,30,10,.35))}
+.gconf{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.gside{width:300px;flex:none;display:flex;flex-direction:column}
+.gstatus{padding:12px 14px;border-radius:12px;background:#fffaf0;border:2px solid #e2cfa5}
+.gstatus b{display:block;font-size:22px;line-height:1.15}
+.gstatus span{font-size:13px;font-style:italic;color:#7a5a3a}
+.gstatus.won{background:linear-gradient(135deg,#fff3c4,#ffe08a);border-color:#e0a100;
+  animation:gpop .3s ease-out}
+.gplayers{margin-top:10px;display:flex;flex-direction:column;gap:5px}
+.gp{display:flex;align-items:center;gap:9px;padding:7px 10px;border-radius:10px;background:#fffaf0;
+  border:1px solid #ead9b4;font-size:15px}
+.gp.turn{border-color:#2e8b57;box-shadow:0 0 0 2px rgba(46,139,87,.25);background:#f2fbf3}
+.gp.turn::before{content:"\25b6";font-size:11px;color:#2e8b57;margin-right:-3px}
+.gp.win{background:#fff1bf;border-color:#e0a100}
+.gsw{width:16px;height:16px;border-radius:50%;flex:none;border:2px solid #fff;
+  box-shadow:0 1px 3px rgba(0,0,0,.35);display:inline-block;vertical-align:middle}
+.gpn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.gpn small{font-size:10px;font-family:ui-monospace,Menlo,monospace;color:#9a7a55;font-weight:400}
+.gpos{font-family:ui-monospace,Menlo,monospace;font-size:12px;color:#6a4a2a}
+.gon{width:7px;height:7px;border-radius:50%;background:#c8b48c}
+.gon.on{background:#2e8b57}
+.gwait{margin-top:10px;font-size:13px;font-style:italic;color:#7a5a3a;text-align:center}
+.gdiebox{display:flex;align-items:center;gap:14px;margin-top:14px;padding:10px 12px;border-radius:12px;
+  background:#2f5d3a;background:radial-gradient(circle at 30% 30%,#3c7a4b,#244a2e);color:#e9f5e3;
+  box-shadow:inset 0 2px 8px rgba(0,0,0,.4)}
+.gdiel{font-size:14px}
+.gdiel b{font-size:20px}
+.die{width:58px;height:58px;flex:none;display:grid;grid-template-columns:repeat(3,1fr);
+  grid-template-rows:repeat(3,1fr);padding:9px;gap:2px;border-radius:12px;
+  background:linear-gradient(145deg,#ffffff,#e9e2d2);
+  box-shadow:inset -3px -4px 6px rgba(0,0,0,.18),inset 2px 2px 4px rgba(255,255,255,.9),0 6px 10px rgba(0,0,0,.35)}
+.die i{display:block;border-radius:50%;margin:auto;width:9px;height:9px}
+.die i.on{background:radial-gradient(circle at 35% 35%,#555,#111)}
+.die.tumble{animation:tumble .62s cubic-bezier(.3,.7,.4,1)}
+@keyframes tumble{0%{transform:rotate(0) scale(1)}25%{transform:rotate(200deg) scale(.82) translateY(-10px)}
+  55%{transform:rotate(390deg) scale(1.1)}80%{transform:rotate(520deg) scale(.95)}100%{transform:rotate(720deg) scale(1)}}
+.glog{margin-top:14px;display:flex;flex-direction:column;gap:3px;font-size:13px;max-height:170px;
+  overflow:auto;padding:8px 10px;border-radius:10px;background:#fffaf0;border:1px solid #ead9b4}
+.glog div{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.glog .gsw{width:11px;height:11px;border-width:1px}
+.glog .up{color:#2e7d32;font-style:italic}
+.glog .dn{color:#b23a2a;font-style:italic}
+.glog .au{font-family:ui-monospace,Menlo,monospace;font-size:10px;color:#8a6a45;
+  border:1px solid #d9c49a;border-radius:4px;padding:0 4px}
+.gflag{margin-top:10px;padding:8px 10px;border-radius:10px;background:#fdeaea;border:1px solid #e3a5a5;
+  color:#8c2a2a;font-size:13px}
+.gfair{margin-top:auto;padding-top:14px;font-size:11.5px;line-height:1.5;font-style:italic;color:#8a6a45}
+.gboard .g-num{font-family:Georgia,serif;font-size:21px;font-weight:700;fill:rgba(70,40,15,.62)}
+.gboard .g-num.fin{fill:#7a1f12}
+.gboard .g-finish{font-family:Georgia,serif;font-size:19px;font-weight:700;fill:#7a1f12;text-anchor:middle;
+  letter-spacing:.06em}
+.gboard .g-docklabel{font-family:Georgia,serif;font-size:20px;font-weight:700;fill:rgba(255,235,200,.75);
+  letter-spacing:.2em;dominant-baseline:middle}
+.gboard .g-tokt{font-family:system-ui,sans-serif;font-size:15px;font-weight:800;fill:#fff;text-anchor:middle;
+  paint-order:stroke;stroke:rgba(0,0,0,.35);stroke-width:2px}
+.gboard .g-tok{cursor:default}
+@media(max-width:900px){
+  .gbody{flex-direction:column;padding:12px}
+  .gside{width:auto}
+  .gboard{max-width:100%}
+  .gt1{font-size:20px}
+  .gt2{display:none}
+}
+@media(max-width:420px){.gameov{padding:6px}.gwin{border-radius:12px}.gbody{padding:8px;gap:10px}}
+
 </style>
 </head>
 <body>
@@ -282,7 +472,7 @@ aside:not(.open){display:none}
       </div>
       <div class="who">
         <h1 id="title">BPSK Link Terminal</h1>
-        <div class="sub" id="subtitle">r7 &middot; hub-scheduled TDMA &middot; differential BPSK</div>
+        <div class="sub" id="subtitle">r7.1 &middot; hub-scheduled TDMA &middot; group channel &middot; differential BPSK</div>
       </div>
     </div>
 
@@ -307,6 +497,13 @@ aside:not(.open){display:none}
       <div class="tile" id="tQ"><span class="k">Queued</span><span class="v">0<small>frames</small></span></div>
     </div>
 
+    <button class="iconbtn gamebtn" id="gameBtn" title="Snakes &amp; Ladders - play with everyone on the air">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3.5" y="3.5" width="17" height="17" rx="3.5"/><circle cx="8.5" cy="8.5" r="1.2" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="15.5" cy="8.5" r="1.2" fill="currentColor"/><circle cx="8.5" cy="15.5" r="1.2" fill="currentColor"/>
+      </svg>
+      <i class="gamedot" id="gameDot"></i>
+    </button>
+
     <button class="iconbtn on" id="togglePanel" title="Link telemetry">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <path d="M3 13h4l3-8 4 16 3-8h4"/>
@@ -323,7 +520,7 @@ aside:not(.open){display:none}
         <div class="net-role" id="netRole">starting&hellip;</div>
         <div class="net-sub" id="netSub">--</div>
       </div>
-      <div class="plist-h">on the air <span id="onlineCount">0</span></div>
+      <div class="plist-h">conversations <span id="onlineCount">0</span></div>
       <div class="plist" id="plist"></div>
     </nav>
 
@@ -332,8 +529,24 @@ aside:not(.open){display:none}
       <button class="jump" id="jump">new messages &darr;</button>
 
       <div class="composer">
+        <div class="typingline" id="typingLine"></div>
+        <div class="replybar" id="replyBar">
+          <span class="rb-k">replying to</span>
+          <span class="rb-t" id="replyText"></span>
+          <button class="rb-x" id="replyCancel" title="Cancel the reply">&times;</button>
+        </div>
         <div class="cwrap">
-          <textarea id="input" rows="1" placeholder="Select a peer on the left&hellip;"></textarea>
+          <span class="rec" id="rec" title="Recording a voice note - click the microphone to send it">
+            <i class="rec-dot"></i><span id="recTime">0:00</span>
+            <button class="rec-x" id="recCancel" title="Discard the recording">discard</button>
+          </span>
+          <textarea id="input" rows="1" placeholder="Select a conversation on the left&hellip;"></textarea>
+          <button class="iconbtn ghost hq" id="hq" title="Images are downscaled before sending (about 1280 px). Click to send originals.">HQ</button>
+          <button class="iconbtn ghost" id="mic" title="Record a voice note (click again to send, up to 60 s)">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>
+            </svg>
+          </button>
           <button class="iconbtn ghost" id="attach" title="Attach a file">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
               <path d="M21.4 11.05 12.25 20.2a5.5 5.5 0 0 1-7.78-7.78l9.19-9.19a3.67 3.67 0 0 1 5.18 5.18l-9.2 9.19a1.83 1.83 0 0 1-2.59-2.59l8.49-8.48"/>
@@ -348,9 +561,10 @@ aside:not(.open){display:none}
         <div class="chint">
           <span><b>Enter</b> send</span>
           <span><b>Shift+Enter</b> newline</span>
-          <span><b>/peers</b> who is on</span>
+          <span><b>/to all</b> group</span>
           <span><b>/mac</b> network</span>
-          <span><b>/secure</b> keys</span>
+          <span><b>/group</b> group keys</span>
+          <span>hover a message to reply or react</span>
           <span>drag, drop or paste to attach</span>
           <span class="cap" id="cap">frag 256 B &middot; SR window 128 &middot; 250 kb/s</span>
         </div>
@@ -386,6 +600,20 @@ aside:not(.open){display:none}
           <div class="kv"><span>late grants / listens</span><span id="mLate">0 / 0</span></div>
         </div>
         <div class="mtable" id="mMembers"></div>
+      </div>
+
+      <div class="pane">
+        <h2>Group channel <span id="gNow">--</span></h2>
+        <div class="kvs">
+          <div class="kv"><span>protection</span><span id="gProt">--</span></div>
+          <div class="kv"><span>my key id / signing key</span><span id="gKid">--</span></div>
+          <div class="kv"><span>my key at / theirs here</span><span id="gKeys">--</span></div>
+          <div class="kv"><span>sent / resent / echoed</span><span id="gTx">0 / 0 / 0</span></div>
+          <div class="kv"><span>received / duplicates</span><span id="gRx">0 / 0</span></div>
+          <div class="kv"><span>NACKs / asked origin / lost</span><span id="gRep">0 / 0 / 0</span></div>
+          <div class="kv"><span>echo SRTT / timeout</span><span id="gRtt">--</span></div>
+          <div class="kv"><span>auth failures / unsigned</span><span id="gBad">0 / 0</span></div>
+        </div>
       </div>
 
       <div class="pane">
@@ -435,6 +663,7 @@ aside:not(.open){display:none}
       </div>
     </aside>
   </div>
+  <div class="gameov" id="gameOv" aria-hidden="true"></div>
 </div>
 
 <script>
@@ -477,14 +706,19 @@ function initials(nick){
     .map(w => w[0] ? w[0].toUpperCase() : '').join('') || '?';
 }
 const isImage = f => /^image\//.test((f && f.mime) || '');
+const isAudio = f => /^audio\//.test((f && f.mime) || '');
+
+// r7.1: conversation 0 is the group channel ("Everyone").
+const GROUP = 0;
+const REACTIONS = ['\u{1F44D}', '❤️', '\u{1F602}', '\u{1F62E}', '\u{1F622}', '\u{1F525}'];
+const isGroup = p => Number(p) === GROUP && p !== null && p !== '' && p !== undefined;
 
 // ------------------------------------------------------------------- state
-// r7: many peers. Every message carries the peer it belongs to; the
-// transcript shows the selected peer's conversation plus node-wide lines.
 const S = {
   nick:'me', myAddr:null, peers:new Map(), selected:null, mac:{},
-  demo:false, connected:false, rows:new Map(), stats:{},
-  tp:[], snr:[], stick:true
+  demo:false, connected:false, rows:new Map(), msgs:new Map(), refs:new Map(),
+  stats:{}, tp:[], snr:[], stick:true, reply:null, typing:new Map(),
+  hq:false, lastTyping:0
 };
 
 const stream = $('stream'), col = $('col'), logBox = $('log');
@@ -507,36 +741,33 @@ if($('jump')) $('jump').onclick = () => { S.stick = true; scrollDown(true); };
 
 const STATE = {
   queued:   {icon:'&#9675;',          cls:'pending', title:'queued: waiting for an uplink grant (or for the peer to come on the air)'},
-  sent:     {icon:'&#10003;',         cls:'pending', title:'transmitted, waiting for the acknowledgement'},
   sending:  {icon:'&#8942;',          cls:'pending', title:'transmitting'},
+  sent:     {icon:'&#10003;',         cls:'pending', title:'transmitted, waiting for the acknowledgement'},
   delivered:{icon:'&#10003;&#10003;', cls:'ok',      title:'acknowledged by the peer, end to end'},
   received: {icon:'&#8595;',          cls:'ok',      title:'received'},
   receiving:{icon:'&#8942;',          cls:'pending', title:'receiving'},
   failed:   {icon:'&#9888;',          cls:'bad',     title:'no acknowledgement after every retry'},
-  incomplete:{icon:'&#9888;',         cls:'bad',     title:'the sender stopped before the file was complete'},
-  corrupt:  {icon:'&#9888;',          cls:'bad',     title:'reassembled but the CRC did not match'}
+  incomplete:{icon:'&#9888;',         cls:'bad',     title:'the transfer stopped before the file was complete'},
+  interrupted:{icon:'&#9888;',        cls:'bad',     title:'the radio stopped before this was confirmed'},
+  corrupt:  {icon:'&#9888;',          cls:'bad',     title:'reassembled but the checksum did not match'}
+};
+const GSTATE = {
+  sent: 'relayed by the hub to everyone on the air',
+  delivered: 'every node on the air when you sent it has received it'
 };
 
 function peerNick(addr){
+  if(Number(addr) === Number(S.myAddr)) return S.nick;
   const p = S.peers.get(Number(addr));
   return p ? p.nick : ('Node ' + addr);
 }
+function rowKey(m){ return String(m.dir) + ':' + String(m.id); }
+function refKey(peer, ref){ return ref ? (Number(peer) + ':' + ref[0] + ':' + ref[1]) : null; }
 
-function headHTML(m){
-  const out = m.dir === 'out';
-  let h = '';
-  if(m.kind === 'system') return '<div class="text">' + esc(m.text) + '</div>';
-  h += '<div class="who-line"><span class="n">' +
-       esc(out ? (m.nick || S.nick) : (m.nick || peerNick(m.addr))) +
-       '</span><span class="a">' + (out ? 'to ' + esc(m.peer) : 'addr ' + esc(m.addr)) +
-       '</span></div>';
-  if(m.kind === 'text'){
-    h += '<div class="text">' + esc(m.text) + '</div>';
-    return h;
-  }
+function fileHTML(m){
   const f = m.file || {};
   if(isImage(f) && f.url){
-    h += '<figure class="shot" data-full="' + esc(f.url) + '">' +
+    return '<figure class="shot" data-full="' + esc(f.url) + '">' +
            '<div class="shot-img"><img src="' + esc(f.url) + '" alt="' +
              esc(f.name) + '" loading="lazy"></div>' +
            '<figcaption><span class="fn">' + esc(f.name) + '</span>' +
@@ -547,10 +778,9 @@ function headHTML(m){
                'stroke-linejoin="round"><path d="M12 4v11m0 0 4-4m-4 4-4-4"/>' +
                '<path d="M5 19h14"/></svg></a>' +
            '</figcaption></figure>';
-    return h;
   }
   if(isImage(f)){
-    h += '<figure class="shot pending-shot"><div class="shot-img skel">' +
+    return '<figure class="shot pending-shot"><div class="shot-img skel">' +
          '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" ' +
          'stroke="currentColor" stroke-width="1.6" stroke-linecap="round">' +
          '<rect x="3" y="4" width="18" height="16" rx="3"/>' +
@@ -558,20 +788,60 @@ function headHTML(m){
          '</svg></div><figcaption><span class="fn">' + esc(f.name) +
          '</span><span class="fs">' + bytes(f.size) + '</span></figcaption>' +
          '</figure>';
-    return h;
   }
-  h += '<div class="filecard"><span class="chip">' + esc(ext(f.name)) +
+  if(isAudio(f)){
+    const voice = /^voice-/.test(f.name || '');
+    return '<div class="voice">' +
+      '<span class="vic"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg></span>' +
+      (f.url ? '<audio controls preload="none" src="' + esc(f.url) + '"></audio>'
+             : '<span class="vwait">' + (m.dir === 'out' ? 'sending' : 'receiving') + ' voice note&hellip;</span>') +
+      '<span class="vmeta">' + (voice ? 'voice note' : esc(f.name)) + ' &middot; ' + bytes(f.size) + '</span></div>';
+  }
+  return '<div class="filecard"><span class="chip">' + esc(ext(f.name)) +
        '</span><span class="fmeta"><span class="fn">' + esc(f.name) +
        '</span><span class="fs">' + bytes(f.size) +
        (f.url ? ' &middot; <a href="' + esc(f.url) + '" download>save</a>' : '') +
        '</span></span></div>';
+}
+
+function headHTML(m){
+  const out = m.dir === 'out';
+  if(m.kind === 'system') return '<div class="text">' + esc(m.text) + '</div>';
+  let h = '<div class="who-line"><span class="n">' +
+       esc(out ? (m.nick || S.nick) : (m.nick || peerNick(m.addr))) +
+       '</span><span class="a">' +
+       (out ? (isGroup(m.peer) ? 'to everyone' : 'to ' + esc(peerNick(m.peer)))
+            : 'addr ' + esc(m.addr)) + '</span></div>';
+  if(m.reply){
+    h += '<button class="quote" data-ref="' + esc(refKey(m.peer, m.reply.ref)) + '" title="show the original">' +
+         '<span class="qn">&#8617; ' + esc(m.reply.nick || peerNick(m.reply.ref && m.reply.ref[0])) + '</span>' +
+         '<span class="qt">' + esc(m.reply.quote || '') + '</span></button>';
+  }
+  if(m.kind === 'text') h += '<div class="text">' + esc(m.text) + '</div>';
+  else h += fileHTML(m);
   return h;
 }
 
 function headSig(m){
-  const f = m.file || {};
+  const f = m.file || {}, r = m.reply || {};
   return [m.kind, m.dir, m.nick, m.addr, m.peer, m.text, f.name, f.mime,
-          f.url, f.size].join(' ');
+          f.url, f.size, r.quote, r.nick].join(' ');
+}
+
+function names(list){
+  return (list || []).map(peerNick).join(', ');
+}
+
+function reactsHTML(m){
+  const r = m.reactions || {};
+  const keys = Object.keys(r).filter(k => (r[k] || []).length);
+  if(!keys.length) return '';
+  return '<div class="reacts">' + keys.map(e => {
+    const who = r[e] || [];
+    const mine = who.map(Number).includes(Number(S.myAddr));
+    return '<button class="rxn' + (mine ? ' mine' : '') + '" data-e="' + esc(e) +
+           '" title="' + esc(names(who)) + '">' + esc(e) + '<b>' + who.length + '</b></button>';
+  }).join('') + '</div>';
 }
 
 function tailHTML(m){
@@ -584,22 +854,35 @@ function tailHTML(m){
       const pct = clamp(100 * (p.done||0) / p.total, 0, 100);
       h += '<div class="prog"><i style="width:' + pct.toFixed(1) + '%"></i></div>' +
            '<div class="progtxt"><span>' + (p.done||0) + ' / ' + p.total +
-           ' fragments</span><span>' + pct.toFixed(0) + '%</span></div>';
+           ' frames</span><span>' + pct.toFixed(0) + '%</span></div>';
     }
   }
   if(m.note) h += '<div class="note">' + esc(m.note) + '</div>';
   if(m.kind === 'system') return h;
+  h += reactsHTML(m);
 
+  const grp = isGroup(m.peer);
   const st = STATE[m.state] || {icon:'', cls:'pending', title:m.state||''};
+  let title = st.title;
+  if(grp && GSTATE[m.state]) title = GSTATE[m.state];
+  let icon = st.icon, cls = st.cls;
+  if(m.dir === 'out' && m.read){ cls = 'read'; title = 'read by ' + peerNick(m.peer); }
   h += '<div class="meta">';
-  if(m.secure) h += '<span class="badge sec" title="sealed end to end: the hub relays it without being able to read it">E2E</span>';
+  if(grp) h += '<span class="badge sec" title="sealed with the sender\'s group key and signed with its Ed25519 key">GROUP</span>';
+  else if(m.secure) h += '<span class="badge sec" title="sealed end to end: the hub relays it without being able to read it">E2E</span>';
   if(m.frames > 1) h += '<span class="badge">' + m.frames + ' frames</span>';
   if(m.tries > 1) h += '<span class="badge warn">retry &times;' + (m.tries-1) + '</span>';
   if(m.crc) h += '<span class="badge ' + (m.state === 'corrupt' ? 'bad' : 'ok') +
-                 '">CRC ' + esc(m.crc) + '</span>';
+                 '">' + (/^SHA/.test(m.crc) ? '' : 'CRC ') + esc(m.crc) + '</span>';
+  if(grp && m.dir === 'out' && m.audience && ['sent','delivered'].includes(m.state)){
+    const n = m.audience.length, d = (m.dlv || []).length, s = (m.seen || []).length;
+    h += '<span class="rcpt" title="delivered: ' + esc(names(m.dlv) || 'nobody yet') +
+         '\nseen: ' + esc(names(m.seen) || 'nobody yet') + '">' +
+         d + '/' + n + ' delivered &middot; ' + s + '/' + n + ' seen</span>';
+  }
+  if(m.dir === 'out' && m.read) h += '<span class="rcpt read">read</span>';
   h += '<span class="time">' + clock(m.ts) + '</span>';
-  h += '<span class="st ' + st.cls + '" title="' + esc(st.title) + '">' +
-       st.icon + '</span></div>';
+  h += '<span class="st ' + cls + '" title="' + esc(title) + '">' + icon + '</span></div>';
   return h;
 }
 
@@ -609,23 +892,35 @@ function avatarHTML(m){
          esc(initials(m.dir === 'out' ? (m.nick || S.nick) : m.nick)) + '</div>';
 }
 
+const ACTS = '<div class="acts"><button class="act" data-act="reply" title="Reply">' +
+  '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>' +
+  '</button><button class="act" data-act="react" title="React">' +
+  '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0"/><path d="M9 9.5h.01M15 9.5h.01"/></svg>' +
+  '</button></div>';
+
 function visible(peer){
   return peer == null || peer === '' || Number(peer) === Number(S.selected);
 }
 
 function render(m){
-  const key = String(m.dir) + ':' + String(m.id);
+  const key = rowKey(m);
   let row = S.rows.get(key);
   const wasBottom = atBottom();
+  const fresh = !row;
   if(!row){
     row = document.createElement('div');
     row.className = 'row ' + (m.kind === 'system'
       ? 'sys ' + (m.level||'info') : (m.dir === 'out' ? 'out' : 'in'));
     row.innerHTML = avatarHTML(m) +
-      '<div class="bubble"><div class="head"></div><div class="tail"></div></div>';
+      '<div class="bubble">' + (m.kind === 'system' ? '' : ACTS) +
+      '<div class="head"></div><div class="tail"></div></div>';
+    row.dataset.key = key;
     col.appendChild(row);
     S.rows.set(key, row);
   }
+  S.msgs.set(key, m);
+  const rk = refKey(m.peer, m.ref);
+  if(rk) S.refs.set(rk, key);
   row.dataset.peer = (m.peer == null) ? '' : String(m.peer);
   row.classList.toggle('hidden', !visible(m.peer));
   const sig = headSig(m);
@@ -639,6 +934,10 @@ function render(m){
   });
   S.stick = wasBottom;
   scrollDown(false);
+  if(fresh && m.dir === 'in' && !m.restored && visible(m.peer) && m.peer != null){
+    clearTyping(m.peer, m.addr);
+    markReadSoon();
+  }
 }
 
 function applyView(){
@@ -655,62 +954,200 @@ function addLog(line, ts){
   logBox.scrollTop = logBox.scrollHeight;
 }
 
+// ------------------------------------------------- message actions (hover)
+const picker = document.createElement('div');
+picker.className = 'picker';
+picker.innerHTML = REACTIONS.map(e => '<button data-e="' + e + '">' + e + '</button>').join('');
+document.body.appendChild(picker);
+let pickFor = null;
+function closePicker(){ picker.classList.remove('show'); pickFor = null; }
+
+function react(m, emoji){
+  if(!m) return;
+  if(S.demo){
+    const r = Object.assign({}, m.reactions || {});
+    const who = (r[emoji] || []).slice();
+    const i = who.indexOf(S.myAddr);
+    if(i >= 0) who.splice(i, 1); else who.push(S.myAddr);
+    if(who.length) r[emoji] = who; else delete r[emoji];
+    m.reactions = r; render(m);
+    return;
+  }
+  post('/api/react', JSON.stringify({id: m.id, emoji: emoji}),
+       {'Content-Type':'application/json'}).catch(() => {});
+}
+
+col.addEventListener('click', e => {
+  const t = e.target.closest ? e.target : null;
+  if(!t) return;
+  const row = t.closest('.row');
+  const m = row ? S.msgs.get(row.dataset.key) : null;
+  const act = t.closest('.act');
+  if(act && m){
+    e.stopPropagation();
+    if(act.dataset.act === 'reply') startReply(m);
+    else {
+      const r = act.getBoundingClientRect();
+      picker.style.left = Math.max(8, Math.min(window.innerWidth - 230, r.left - 90)) + 'px';
+      picker.style.top = Math.max(8, r.top - 46) + 'px';
+      picker.classList.add('show');
+      pickFor = m;
+    }
+    return;
+  }
+  const chip = t.closest('.rxn');
+  if(chip && m){ react(m, chip.dataset.e); return; }
+  const q = t.closest('.quote');
+  if(q){
+    const key = S.refs.get(q.dataset.ref);
+    const target = key && S.rows.get(key);
+    if(target){
+      target.scrollIntoView({block:'center', behavior:'smooth'});
+      target.classList.add('flash');
+      setTimeout(() => target.classList.remove('flash'), 1400);
+    }
+  }
+});
+picker.addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if(b && pickFor) react(pickFor, b.dataset.e);
+  closePicker();
+});
+document.addEventListener('click', e => {
+  if(!picker.contains(e.target) && !(e.target.closest && e.target.closest('.act'))) closePicker();
+});
+
+function startReply(m){
+  S.reply = m;
+  const who = m.dir === 'out' ? (m.nick || S.nick) : (m.nick || peerNick(m.addr));
+  const what = m.kind === 'text' ? m.text : ((m.file || {}).name || 'attachment');
+  set('replyText', who + ': ' + String(what).replace(/\s+/g, ' ').slice(0, 90));
+  $('replyBar').classList.add('show');
+  $('input').focus();
+}
+function clearReply(){
+  S.reply = null;
+  $('replyBar').classList.remove('show');
+}
+$('replyCancel').onclick = clearReply;
+
+// ----------------------------------------------------------- read, typing
+let readTimer = null;
+function markReadSoon(){
+  clearTimeout(readTimer);
+  readTimer = setTimeout(() => {
+    if(S.selected == null || document.visibilityState !== 'visible' || !document.hasFocus()) return;
+    const p = S.peers.get(Number(S.selected));
+    if(p) p.unread = 0;
+    if(S.demo) return;
+    post('/api/read', JSON.stringify({peer: S.selected}),
+         {'Content-Type':'application/json'}).catch(() => {});
+  }, 500);
+}
+window.addEventListener('focus', markReadSoon);
+document.addEventListener('visibilitychange', markReadSoon);
+
+function onTyping(ev){
+  const conv = Number(ev.peer);
+  if(!S.typing.has(conv)) S.typing.set(conv, new Map());
+  const m = S.typing.get(conv);
+  if(ev.stop) m.delete(Number(ev.addr));
+  else m.set(Number(ev.addr), {nick: ev.nick || peerNick(ev.addr), until: Date.now() + 6000});
+  showTyping();
+}
+function clearTyping(conv, addr){
+  const m = S.typing.get(Number(conv));
+  if(m && m.delete(Number(addr))) showTyping();
+}
+function showTyping(){
+  const el = $('typingLine');
+  if(!el) return;
+  const m = S.typing.get(Number(S.selected));
+  const now = Date.now();
+  const who = [];
+  if(m) m.forEach((v, k) => { if(v.until > now) who.push(v.nick); else m.delete(k); });
+  if(!who.length){ el.classList.remove('show'); el.textContent = ''; return; }
+  el.textContent = (who.length === 1 ? who[0] + ' is typing' :
+                    who.length === 2 ? who[0] + ' and ' + who[1] + ' are typing' :
+                    who.length + ' people are typing') + '…';
+  el.classList.add('show');
+}
+setInterval(showTyping, 1000);
+
 // -------------------------------------------------------------------- peers
-const LOCK = {secure:'locked', handshaking:'keying…', 'no-key':'no key'};
+const LOCK = {secure:'locked', handshaking:'keying…', 'no-key':'no key',
+              plain:'clear'};
+const GROUP_ICON = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3 19c.6-3.2 3-5 6-5s5.4 1.8 6 5"/><circle cx="17" cy="9" r="2.5"/><path d="M16.5 14c2.3.2 4 1.7 4.5 4.5"/></svg>';
 
 function renderPeers(){
   const box = $('plist');
   if(!box) return;
   const list = [...S.peers.values()].sort((a, b) =>
-    (b.online - a.online) || (a.addr - b.addr));
-  if(!list.length){
-    box.innerHTML = '<div class="pempty">nobody yet - other nodes appear here when they join the hub</div>';
-  } else {
-    box.innerHTML = list.map(p => {
-      const sel = Number(p.addr) === Number(S.selected);
-      const lock = LOCK[p.secure];
-      return '<button class="prow' + (p.online ? ' on' : ' off') + (sel ? ' sel' : '') +
-        '" data-addr="' + esc(p.addr) + '" title="' + esc(p.nick) + ' - address ' +
-        esc(p.addr) + (p.online ? ', on the air' : ', not heard') + '">' +
-        '<span class="pav">' + esc(initials(p.nick)) + '<i class="dot"></i></span>' +
-        '<span class="pmeta"><span class="pname">' + esc(p.nick) + '</span>' +
-        '<span class="psub">' + esc(p.addr) +
-        (p.hub ? '<span class="hubtag">HUB</span>' : '') +
-        (lock ? '<span class="lock' + (p.secure === 'secure' ? '' : ' wait') + '">' +
-                lock + '</span>' : '') + '</span></span>' +
+    (b.group ? 1 : 0) - (a.group ? 1 : 0) || (b.online - a.online) || (a.addr - b.addr));
+  box.innerHTML = list.map(p => {
+    const sel = Number(p.addr) === Number(S.selected);
+    if(p.group){
+      const lock = p.secure === 'secure' ? 'keyed ' + esc(p.keys || '') :
+                   p.secure === 'plain' ? 'clear' :
+                   p.secure === 'handshaking' ? 'keying ' + esc(p.keys || '') : '';
+      return '<button class="prow grp' + (p.online ? ' on' : ' off') + (sel ? ' sel' : '') +
+        '" data-addr="0" title="Everyone on the air: one broadcast, sealed with each sender\'s group key and signed">' +
+        '<span class="pav">' + GROUP_ICON + '<i class="dot"></i></span>' +
+        '<span class="pmeta"><span class="pname">Everyone</span>' +
+        '<span class="psub">' + esc(p.members || 1) + ' on air' +
+        (lock ? '<span class="lock' + (p.secure === 'secure' ? '' : ' wait') + '">' + lock + '</span>' : '') +
+        '</span></span>' +
         (p.unread && !sel ? '<span class="punread">' + p.unread + '</span>' : '') +
-        '</button>';
-    }).join('');
-  }
-  set('onlineCount', list.filter(p => p.online).length);
+        '</button><div class="pdiv"></div>';
+    }
+    const lock = LOCK[p.secure];
+    return '<button class="prow' + (p.online ? ' on' : ' off') + (sel ? ' sel' : '') +
+      '" data-addr="' + esc(p.addr) + '" title="' + esc(p.nick) + ' - address ' +
+      esc(p.addr) + (p.online ? ', on the air' : ', not heard') + '">' +
+      '<span class="pav">' + esc(initials(p.nick)) + '<i class="dot"></i></span>' +
+      '<span class="pmeta"><span class="pname">' + esc(p.nick) + '</span>' +
+      '<span class="psub">' + esc(p.addr) +
+      (p.hub ? '<span class="hubtag">HUB</span>' : '') +
+      (lock ? '<span class="lock' + (p.secure === 'secure' ? '' : ' wait') + '">' +
+              lock + '</span>' : '') + '</span></span>' +
+      (p.unread && !sel ? '<span class="punread">' + p.unread + '</span>' : '') +
+      '</button>';
+  }).join('') || '<div class="pempty">nobody yet - other nodes appear here when they join the hub</div>';
+  set('onlineCount', list.filter(p => p.online && !p.group).length + ' on air');
   box.querySelectorAll('.prow').forEach(b => b.onclick = () => select(Number(b.dataset.addr)));
   showSelected();
 }
 
 function select(addr){
-  if(!addr || Number(addr) === Number(S.selected)) return;
-  S.selected = addr;
-  const p = S.peers.get(addr);
+  if(addr == null || isNaN(addr) || Number(addr) === Number(S.selected)) return;
+  S.selected = Number(addr);
+  const p = S.peers.get(S.selected);
   if(p) p.unread = 0;
+  if(S.reply && Number(S.reply.peer) !== S.selected) clearReply();
   renderPeers();
   applyView();
-  if(!S.demo) post('/api/select', JSON.stringify({peer: addr}),
+  showTyping();
+  markReadSoon();
+  if(!S.demo) post('/api/select', JSON.stringify({peer: S.selected}),
                    {'Content-Type':'application/json'}).catch(() => {});
 }
 
 function showSelected(){
   const p = S.peers.get(Number(S.selected));
   const led = $('led');
+  const grp = p && p.group;
   if(led) led.className = 'led' + (p && p.online ? ' up' : '');
-  set('peerName', p ? p.nick : 'no peer selected');
-  set('peerState', p ? (p.online ? 'on the air' : 'not heard') : '--');
-  set('addrs', (S.myAddr == null ? '-' : S.myAddr) + ' → ' + (p ? p.addr : '-'));
+  set('peerName', p ? (grp ? 'Everyone' : p.nick) : 'no conversation selected');
+  set('peerState', p ? (grp ? ((p.members || 1) - 1) + ' others on the air'
+                            : (p.online ? 'on the air' : 'not heard')) : '--');
+  set('addrs', (S.myAddr == null ? '-' : S.myAddr) + ' → ' + (p ? (grp ? 'all' : p.addr) : '-'));
   const av = $('peerAvatar');
-  if(av) av.textContent = p ? initials(p.nick) : '--';
+  if(av) av.textContent = p ? (grp ? 'ALL' : initials(p.nick)) : '--';
   set('title', S.nick);
   const box = $('input');
-  if(box) box.placeholder = p ? ('Message ' + p.nick + '…   (/help for commands)')
-                              : 'Select a peer on the left…';
+  if(box && !S.recording) box.placeholder = p ? ('Message ' + (grp ? 'everyone' : p.nick) +
+                                 '…   (/help for commands)')
+                              : 'Select a conversation on the left…';
 }
 
 function applyPeers(list, selected){
@@ -723,6 +1160,7 @@ function applyPeers(list, selected){
   if(selected != null) S.selected = Number(selected);
   renderPeers();
   applyView();
+  applySecurity(S.lastSec || {});
 }
 
 // ----------------------------------------------------------------- lightbox
@@ -732,7 +1170,9 @@ lb.innerHTML = '<img alt="attachment"><button class="lbx" aria-label="close">&ti
 document.body.appendChild(lb);
 const closeLb = () => lb.classList.remove('show');
 lb.addEventListener('click', closeLb);
-document.addEventListener('keydown', e => { if(e.key === 'Escape') closeLb(); });
+document.addEventListener('keydown', e => {
+  if(e.key === 'Escape'){ closeLb(); closePicker(); }
+});
 document.addEventListener('click', e => {
   const fig = e.target.closest && e.target.closest('.shot[data-full]');
   if(!fig || (e.target.closest && e.target.closest('.dl'))) return;
@@ -796,9 +1236,24 @@ function applyMac(m){
   if(m.f_down && m.f_up){
     const down = (m.f_down/1e6).toFixed(1), up = (m.f_up/1e6).toFixed(1);
     set('subtitle', role === 'hub'
-      ? 'TX ' + down + ' ↓ · RX ' + up + ' ↑ MHz · hub · differential BPSK'
-      : 'TX ' + up + ' ↑ · RX ' + down + ' ↓ MHz · hub-scheduled TDMA · differential BPSK');
+      ? 'TX ' + down + ' ↓ · RX ' + up + ' ↑ MHz · hub · group channel · DBPSK'
+      : 'TX ' + up + ' ↑ · RX ' + down + ' ↓ MHz · TDMA · group channel · DBPSK');
   }
+}
+
+function applyGroup(g){
+  if(!g) return;
+  const st = g.stats || {};
+  set('gNow', g.secure ? 'sealed + signed' : 'CLEAR');
+  set('gProt', g.secure ? 'ChaCha20-Poly1305 + Ed25519' : 'none (security off)');
+  set('gKid', (g.kid == null ? '--' : Number(g.kid).toString(16).padStart(4, '0')) +
+              ' / ' + (g.sign_fp ? g.sign_fp.slice(0, 8) : '--'));
+  set('gKeys', (g.our_key_at||0) + '/' + (g.online||0) + ' · ' + (g.keys_from||0) + '/' + (g.online||0));
+  set('gTx', (st.tx||0) + ' / ' + (st.resent||0) + ' / ' + (st.echoed||0));
+  set('gRx', (st.rx||0) + ' / ' + (st.rx_dup||0));
+  set('gRep', (st.nack_tx||0) + ' / ' + (st.esc_tx||0) + ' / ' + (st.lost||0));
+  set('gRtt', (g.srtt == null ? '--' : Number(g.srtt).toFixed(2) + ' s') + ' / ' + num(g.rto, 1) + ' s');
+  set('gBad', (st.rx_auth_fail||0) + ' / ' + (st.rx_unsigned||0));
 }
 
 function applyStats(s){
@@ -841,6 +1296,7 @@ function applyStats(s){
         ' · ' + (s.max_retries||0) + ' retries · 250 kb/s');
   applyMac(s.mac);
   applySecurity(s.security || {});
+  applyGroup(s.group);
   showSelected();
 
   S.tp.push([s.tx_bps||0, s.rx_bps||0]); if(S.tp.length > 150) S.tp.shift();
@@ -858,11 +1314,21 @@ function dur(sec){
   return sec < 120 ? sec + ' s' : Math.floor(sec/60) + ' min ' + (sec%60) + ' s';
 }
 function applySecurity(x){
+  S.lastSec = x;
   const el = $('sec');
   let cls = 'off', text = 'not encrypted', title = 'frames are sent in the clear';
+  const gp = S.peers.get(GROUP);
   if(x.error){
     cls = 'bad'; text = 'key error';
     title = x.error + ' - nothing is transmitted until this is fixed';
+  } else if(Number(S.selected) === GROUP && gp){
+    if(gp.secure === 'plain'){ cls = 'off'; text = 'group in the clear'; }
+    else {
+      cls = gp.secure === 'secure' ? 'on' : 'wait';
+      text = gp.secure === 'secure' ? 'group key + signatures' : 'distributing group keys…';
+    }
+    title = 'group channel: every sender seals with its own key and signs with Ed25519\n' +
+            'my key is at ' + (gp.keys || '--') + ' nodes';
   } else if(x.enabled){
     cls = x.state === 'secure' ? 'on' : (x.state === 'no-key' ? 'bad' : 'wait');
     text = SEC_TEXT[x.state] || x.state;
@@ -876,7 +1342,7 @@ function applySecurity(x){
   set('sSuite', x.enabled ? 'Noise KK · X25519 · ChaCha20-Poly1305' : '--');
   set('sBackend', x.backend || '--');
   set('sMine', x.my_fp || '--');
-  set('sPeer', x.enabled ? (x.peer_fp || 'not in roster') : '--');
+  set('sPeer', x.enabled ? (x.peer_fp || (Number(S.selected) === GROUP ? 'group: per sender' : 'not in roster')) : '--');
   set('sAge', dur(x.session_age));
   set('sRekey', dur(x.rekey_in));
   set('sCount', x.sessions || 0);
@@ -952,6 +1418,10 @@ function banner(kind, text){
 }
 
 // ------------------------------------------------------------------- events
+function gameUpdate(g, move){
+  if(window.BPSKGame) window.BPSKGame.update(g, move);
+}
+
 function handle(ev){
   switch(ev.type){
     case 'hello':    loadState(ev.state); break;
@@ -965,19 +1435,23 @@ function handle(ev){
     case 'security': { const p = S.peers.get(Number(ev.peer));
                        if(p){ p.secure = ev.state; renderPeers(); } } break;
     case 'identity': S.nick = ev.nick || S.nick; showSelected(); applyMac(S.mac); break;
-    case 'reset':    col.innerHTML=''; S.rows.clear(); break;
+    case 'typing':   onTyping(ev); break;
+    case 'game':     gameUpdate(ev.game, ev.move); break;
+    case 'reset':    col.innerHTML=''; S.rows.clear(); S.msgs.clear(); S.refs.clear(); break;
   }
 }
 
 function loadState(st){
   if(!st) return;
   S.nick = st.nick; S.myAddr = st.my_addr;
-  col.innerHTML=''; S.rows.clear();
+  col.innerHTML=''; S.rows.clear(); S.msgs.clear(); S.refs.clear();
   applyPeers(st.peers, st.selected);
-  (st.messages||[]).forEach(render);
+  (st.messages||[]).forEach(m => render(Object.assign({restored: true}, m)));
   (st.logs||[]).forEach(l => addLog(l[1], l[0]));
   if(st.stats) applyStats(st.stats);
+  gameUpdate(st.game || null, null);
   applyView();
+  markReadSoon();
 }
 
 let es = null, sawHello = false;
@@ -986,7 +1460,7 @@ function connect(){
   es.onopen = () => { S.connected = true; if(!S.demo) banner(null); };
   es.onmessage = e => {
     sawHello = true; S.connected = true; S.demo = false; banner(null);
-    try{ handle(JSON.parse(e.data)); }catch(err){}
+    try{ handle(JSON.parse(e.data)); }catch(err){ console.error(err); }
   };
   es.onerror = () => {
     S.connected = false;
@@ -1011,19 +1485,54 @@ function sendText(){
   const t = box.value.trim();
   if(!t) return;
   if(!t.startsWith('/') && S.selected == null){
-    localNote('select a peer on the left first');
+    localNote('select a conversation on the left first');
     return;
   }
+  const reply = (!t.startsWith('/') && S.reply) ? S.reply : null;
   box.value=''; resize(); if($('send')) $('send').disabled = true;
-  if(S.demo) return demoSend(t);
-  post('/api/send', JSON.stringify({text:t, to:S.selected}),
+  clearReply();
+  if(S.demo) return demoSend(t, reply);
+  post('/api/send', JSON.stringify({text:t, to:S.selected, reply: reply ? reply.id : null}),
        {'Content-Type':'application/json'})
     .catch(() => addLog('send failed - is the flowgraph running?'));
 }
+
+// r7.1: images are downscaled in the browser unless HQ is on. 1280 px on
+// the long side, WebP (keeps transparency) or JPEG on a white background,
+// and only if the result is actually smaller.
+function toBlob(canvas, type, q){
+  return new Promise(res => { try{ canvas.toBlob(res, type, q); }catch(e){ res(null); } });
+}
+async function prepareImage(f){
+  if(S.hq || !/^image\/(jpeg|png|webp|bmp)$/i.test(f.type || '') || !window.createImageBitmap) return f;
+  try{
+    const bmp = await createImageBitmap(f);
+    const scale = Math.min(1, 1280 / Math.max(bmp.width, bmp.height));
+    const w = Math.max(1, Math.round(bmp.width * scale)), h = Math.max(1, Math.round(bmp.height * scale));
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const ctx = c.getContext('2d');
+    ctx.drawImage(bmp, 0, 0, w, h);
+    let blob = await toBlob(c, 'image/webp', 0.75);
+    if(!blob || blob.type !== 'image/webp'){
+      ctx.globalCompositeOperation = 'destination-over';
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h);
+      blob = await toBlob(c, 'image/jpeg', 0.8);
+    }
+    if(bmp.close) bmp.close();
+    if(!blob || blob.size >= f.size) return f;
+    const extn = blob.type === 'image/webp' ? '.webp' : '.jpg';
+    const name = (f.name || 'image').replace(/\.[^.]+$/, '') + extn;
+    return new File([blob], name, {type: blob.type});
+  }catch(e){ return f; }
+}
+
 function sendFiles(list){
-  if(S.selected == null){ localNote('select a peer on the left before attaching'); return; }
-  [...list].forEach(f => {
-    if(S.demo) return demoFile(f);
+  if(S.selected == null){ localNote('select a conversation on the left before attaching'); return; }
+  const to = S.selected;
+  [...list].forEach(async f0 => {
+    const f = await prepareImage(f0);
+    if(S.demo) return demoFile(f, to);
     if(f.size > MAX_UPLOAD){
       localNote(f.name + ' is ' + bytes(f.size) + ' - attachments are limited to ' +
                 bytes(MAX_UPLOAD));
@@ -1032,7 +1541,7 @@ function sendFiles(list){
     f.arrayBuffer().then(buf => post('/api/upload', buf, {
       'X-Filename': encodeURIComponent(f.name),
       'X-Filetype': f.type || 'application/octet-stream',
-      'X-To': String(S.selected),
+      'X-To': String(to),
       'Content-Type': 'application/octet-stream'
     })).then(r => {
       if(r && r.error) localNote('could not attach ' + f.name + ': ' + r.error);
@@ -1040,6 +1549,81 @@ function sendFiles(list){
   });
 }
 
+const hqBtn = $('hq');
+if(hqBtn) hqBtn.onclick = () => {
+  S.hq = !S.hq;
+  hqBtn.classList.toggle('on', S.hq);
+  hqBtn.title = S.hq ? 'Images are sent as they are (original quality). Click to downscale them.'
+                     : 'Images are downscaled before sending (about 1280 px). Click to send originals.';
+};
+
+// ------------------------------------------------------------ voice notes
+const REC_MAX = 60;
+let rec = null;
+function stamp(){
+  const d = new Date(), p = n => String(n).padStart(2, '0');
+  return d.getFullYear() + p(d.getMonth()+1) + p(d.getDate()) + '-' +
+         p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
+}
+function recUI(on){
+  S.recording = on;
+  $('rec').classList.toggle('show', on);
+  $('mic').classList.toggle('on', on);
+  $('mic').title = on ? 'Send the voice note' : 'Record a voice note (click again to send, up to 60 s)';
+  $('input').classList.toggle('hide', on);
+  showSelected();
+}
+async function startRec(){
+  if(S.selected == null){ localNote('select a conversation before recording'); return; }
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder){
+    localNote('this browser cannot record audio'); return;
+  }
+  let streamIn;
+  try{
+    streamIn = await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,
+      echoCancellation:true, noiseSuppression:true}});
+  }catch(e){ localNote('microphone not available: ' + (e.message || e.name)); return; }
+  const types = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4'];
+  const type = types.find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
+  let mr;
+  try{
+    mr = new MediaRecorder(streamIn, type ? {mimeType:type, audioBitsPerSecond:12000}
+                                          : {audioBitsPerSecond:12000});
+  }catch(e){ streamIn.getTracks().forEach(t => t.stop()); localNote('cannot record: ' + e.message); return; }
+  rec = {mr: mr, chunks: [], t0: Date.now(), cancel: false, to: S.selected, stream: streamIn};
+  mr.ondataavailable = e => { if(e.data && e.data.size) rec.chunks.push(e.data); };
+  mr.onstop = () => {
+    const r = rec; rec = null;
+    clearInterval(r.timer);
+    r.stream.getTracks().forEach(t => t.stop());
+    recUI(false);
+    if(r.cancel || !r.chunks.length) return;
+    const mime = (mr.mimeType || type || 'audio/webm').split(';')[0];
+    const extn = /mp4/.test(mime) ? 'm4a' : (/ogg/.test(mime) ? 'ogg' : 'webm');
+    const f = new File(r.chunks, 'voice-' + stamp() + '.' + extn, {type: mime});
+    const keep = S.selected;
+    S.selected = r.to;
+    sendFiles([f]);
+    S.selected = keep;
+  };
+  mr.start(1000);
+  rec.timer = setInterval(() => {
+    const s = Math.floor((Date.now() - rec.t0) / 1000);
+    set('recTime', Math.floor(s/60) + ':' + String(s%60).padStart(2, '0'));
+    if(s >= REC_MAX) stopRec(false);
+  }, 250);
+  set('recTime', '0:00');
+  recUI(true);
+}
+function stopRec(cancel){
+  if(!rec) return;
+  rec.cancel = cancel;
+  try{ rec.mr.stop(); }catch(e){ recUI(false); rec = null; }
+}
+if($('mic')) $('mic').onclick = () => rec ? stopRec(false) : startRec();
+if($('recCancel')) $('recCancel').onclick = () => stopRec(true);
+
+// --------------------------------------------------------------- composer
 const input = $('input');
 function resize(){
   input.style.height = 'auto';
@@ -1047,10 +1631,18 @@ function resize(){
 }
 input.addEventListener('input', () => {
   resize();
-  if($('send')) $('send').disabled = !input.value.trim();
+  const v = input.value.trim();
+  if($('send')) $('send').disabled = !v;
+  if(v && !v.startsWith('/') && S.selected != null && !S.demo &&
+     Date.now() - S.lastTyping > 2500){
+    S.lastTyping = Date.now();
+    post('/api/typing', JSON.stringify({peer: S.selected}),
+         {'Content-Type':'application/json'}).catch(() => {});
+  }
 });
 input.addEventListener('keydown', e => {
   if(e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); sendText(); }
+  else if(e.key === 'Escape' && S.reply){ clearReply(); }
 });
 if($('send')) $('send').onclick = sendText;
 if($('attach')) $('attach').onclick = () => $('file').click();
@@ -1062,6 +1654,7 @@ if($('togglePanel')) $('togglePanel').onclick = () => {
   document.body.classList.toggle('panel-open', open);
   drawSparks();
 };
+if($('gameBtn')) $('gameBtn').onclick = () => { if(window.BPSKGame) window.BPSKGame.open(); };
 document.addEventListener('paste', e => {
   const items = [...((e.clipboardData && e.clipboardData.files) || [])];
   if(items.length){ e.preventDefault(); sendFiles(items); }
@@ -1083,60 +1676,67 @@ function startDemo(){
   if(S.demo) return;
   S.demo = true;
   banner('demo', 'Demo mode - no radio process on this port. Start the flowgraph and reload to go live.');
-  S.nick = 'Rivija'; S.myAddr = 2;
+  S.nick = 'Rivija'; S.myAddr = 1;
   applyPeers([
-    {addr:1, nick:'Bench hub', online:true, hub:true, secure:'secure', unread:0},
-    {addr:3, nick:'Node C', online:true, hub:false, secure:'secure', unread:2},
-    {addr:4, nick:'Node D', online:true, hub:false, secure:'idle', unread:0},
+    {addr:0, nick:'Everyone', group:true, online:true, members:4, keys:'3/3', secure:'secure', unread:0},
+    {addr:2, nick:'Pasindu', online:true, hub:true, secure:'secure', unread:0},
+    {addr:3, nick:'Sandaru', online:true, hub:false, secure:'secure', unread:2},
+    {addr:4, nick:'Bench D', online:true, hub:false, secure:'idle', unread:0},
     {addr:5, nick:'Node E', online:false, hub:false, secure:'idle', unread:0}
-  ], 3);
+  ], 0);
   const t = Date.now()/1000;
   [
-    {id:'d1',dir:'sys',kind:'system',level:'info',ts:t-240,peer:null,
-     text:'hub 1 heard (term 1) - ranging'},
-    {id:'d2',dir:'sys',kind:'system',level:'info',ts:t-238,peer:null,
-     text:'admitted by hub 1 - loop latency 71.3 ms, timing error 0 samples'},
-    {id:'d2b',dir:'sys',kind:'system',level:'info',ts:t-230,peer:3,
-     text:'end-to-end encrypted with Node C (3) - key fingerprint c07e 2b91 55a0 d3f6'},
-    {id:'d3',dir:'in',kind:'text',nick:'Node C',addr:3,peer:3,state:'received',ts:t-208,secure:true,
-     text:'I joined late - the hub ranged me on the first try. Timing error reads 0.'},
-    {id:'d4',dir:'out',kind:'text',nick:'Rivija',addr:2,peer:3,state:'delivered',ts:t-190,secure:true,
-     text:'Same here. Sending you the spectrum from the uplink while Node D uploads.'},
-    {id:'d5',dir:'out',kind:'file',nick:'Rivija',addr:2,peer:3,state:'delivered',ts:t-150,secure:true,
-     file:{name:'uplink_spectrum_910MHz.png',mime:'image/png',size:41210,url:DEMO_IMAGE},
-     progress:{done:162,total:162}},
-    {id:'d6',dir:'in',kind:'text',nick:'Node C',addr:3,peer:3,state:'received',ts:t-96,secure:true,
-     text:'Got it through the hub - it relays sealed frames, it cannot read them.'},
-    {id:'d7',dir:'in',kind:'file',nick:'Node C',addr:3,peer:3,state:'received',ts:t-60,secure:true,
-     crc:'2820d377', file:{name:'grant_log.csv',mime:'text/csv',size:2841,url:'#'},
-     progress:{done:12,total:12}},
-    {id:'d8',dir:'in',kind:'text',nick:'Bench hub',addr:1,peer:1,state:'received',ts:t-30,secure:true,
-     text:'Hub here: lead is 2 cycles, everyone ranged. Kill me to test failover.'}
+    {id:'d1',dir:'sys',kind:'system',level:'info',ts:t-300,peer:null,
+     text:'hub 2 heard (term 1) - ranging'},
+    {id:'d2',dir:'sys',kind:'system',level:'info',ts:t-298,peer:null,
+     text:'admitted by hub 2 - loop latency 71.3 ms, timing error 0 samples'},
+    {id:'g1',dir:'in',kind:'text',nick:'Pasindu',addr:2,peer:0,state:'received',ts:t-240,
+     ref:[2,11],reactions:{'\u{1F44D}':[1,3]},
+     text:'Hub here. Group channel is up - one transmission reaches all of you.'},
+    {id:31,dir:'out',kind:'text',nick:'Rivija',addr:1,peer:0,state:'delivered',ts:t-220,
+     ref:[1,31],audience:[2,3,4],dlv:[2,3,4],seen:[2,3],reactions:{},
+     text:'Spectrum on f_up looks clean. Anyone up for a game while the files go through?'},
+    {id:'g2',dir:'in',kind:'text',nick:'Sandaru',addr:3,peer:0,state:'received',ts:t-200,
+     ref:[3,7],reactions:{'\u{1F525}':[1]},reply:{ref:[1,31],quote:'Spectrum on f_up looks clean. Anyone up for a game',nick:'Rivija'},
+     text:'Yes - open a Snakes & Ladders table, I will join.'},
+    {id:'g3',dir:'in',kind:'file',nick:'Bench D',addr:4,peer:0,state:'received',ts:t-150,ref:[4,3],reactions:{},
+     crc:'SHA 9f2c41aa', file:{name:'uplink_spectrum_910MHz.png',mime:'image/png',size:41210,url:DEMO_IMAGE},
+     progress:{done:163,total:163}},
+    {id:'g4',dir:'in',kind:'file',nick:'Pasindu',addr:2,peer:0,state:'received',ts:t-90,ref:[2,14],reactions:{},
+     file:{name:'voice-20261011-101500.webm',mime:'audio/webm',size:14322,url:null},
+     progress:{done:58,total:58}},
+    {id:'d3',dir:'in',kind:'text',nick:'Sandaru',addr:3,peer:3,state:'received',ts:t-60,ref:[3,5],reactions:{},
+     text:'(direct) the 5% loss test passed on my side too.'},
+    {id:32,dir:'out',kind:'text',nick:'Rivija',addr:1,peer:3,state:'delivered',read:true,ts:t-40,ref:[1,32],reactions:{},
+     text:'Great - pairwise stays end-to-end sealed, the hub only relays.'}
   ].forEach(render);
-  [[t-240,'[mac] hub 1 heard (term 1) - ranging'],
-   [t-238,'[mac] admitted by hub 1'],
-   [t-150,'sending uplink_spectrum_910MHz.png to 3: 41210 bytes in 162 fragments'],
-   [t-132,'3 confirmed uplink_spectrum_910MHz.png received complete and CRC-correct']
+  [[t-300,'[mac] hub 2 heard (term 1) - ranging'],
+   [t-298,'[mac] admitted by hub 2'],
+   [t-290,'group channel: my key at 3/3 nodes']
   ].forEach(l => addLog(l[1], l[0]));
   let k = 0;
   setInterval(() => {
     k++;
     const snr = 24.6 + 2.5*Math.sin(k/9) + (Math.random()-.5)*0.9;
     applyStats({
-      nick:'Rivija', my_addr:2, radio:{snr_db:snr, level_db:-31 + 2*Math.sin(k/13), locked:true},
+      nick:'Rivija', my_addr:1, radio:{snr_db:snr, level_db:-31 + 2*Math.sin(k/13), locked:true},
       tx_bps: 96000 + 40000*Math.sin(k/7), rx_bps: 41000 + 17000*Math.cos(k/5),
       per: clamp(0.6 + 0.5*Math.sin(k/11), 0, 100),
       tx_frames: 1902+k*9, rx_valid: 1744+k*6, retx: 4+((k/9)|0), rx_bad: 3,
       ack_tx: 731+k*2, ack_rx: 802+k*2, rx_dup: 1, dropped: 0, frag_lost: 0,
       file_rounds: 0, queued: (k%5===0)?12:0, inflight: (k%5===0)?40:4,
       tx_payload_bytes: 168200+k*1600, rx_payload_bytes: 70600+k*600,
-      uptime: 243+k, revision:'r7-mac', window: 128, fast_retx: 3, rx_skipped: 0,
+      uptime: 303+k, revision:'r7.1-group', window: 128, fast_retx: 3, rx_skipped: 0,
       frag_size:256, max_retries:5,
       peers: {'3': {rto: 1.0, srtt: 0.46}},
-      mac: {role:'member', admitted:true, hub:1, term:1, cycle: 1200+k*5, lead:2,
+      mac: {role:'member', admitted:true, hub:2, term:1, cycle: 1200+k*5, lead:2,
             C:200000, lam:71300, last_err:0, f_down:905.2e6, f_up:910.2e6,
-            online:[1,3,4], stats:{map_rx:1200+k*5, map_missed:3, bursts_tx:420+k*3,
+            online:[2,3,4], stats:{map_rx:1200+k*5, map_missed:3, bursts_tx:420+k*3,
             cont_ok:14, cont_fail:2, late:0}},
+      group: {kid: 0x3fa1, secure:true, online:3, our_key_at:3, keys_from:3, inflight:0, queued:0,
+              srtt:0.34, rto:0.8, sign_fp:'7c1e90a4d2b35f60',
+              stats:{tx:41+k, resent:2, echoed:41+k, rx:96+k*2, rx_dup:3, nack_tx:4, esc_tx:0,
+                     lost:0, rx_auth_fail:0, rx_unsigned:0}},
       security:{enabled:true, state:'secure', backend:'cryptography',
         suite:'Noise_KK_25519_ChaChaPoly_SHA256', my_fp:'3f1a 90c2 7d4e b815',
         peer_fp:'c07e 2b91 55a0 d3f6', session_age: 143+k, rekey_in: 457-k,
@@ -1144,39 +1744,725 @@ function startDemo(){
         auth_fail: 0, replay: 0, plain_dropped: 0}}
     });
   }, 900);
+  if(window.BPSKGame) window.BPSKGame.demo();
+  setTimeout(() => onTyping({peer:0, addr:3, nick:'Sandaru'}), 2500);
 }
-function demoSend(text){
-  const id = 'd' + (++demoId), peer = S.selected;
-  const m = {id:id, dir:'out', kind:'text', nick:S.nick, addr:2, peer:peer, text:text,
-             state:'queued', ts:Date.now()/1000, secure:true};
+function demoSend(text, reply){
+  const id = ++demoId, peer = S.selected;
+  const grp = isGroup(peer);
+  const m = {id:id, dir:'out', kind:'text', nick:S.nick, addr:1, peer:peer, text:text,
+             state:'queued', ts:Date.now()/1000, secure:true, ref:[1,id], reactions:{}};
+  if(reply) m.reply = {ref: reply.ref, quote: String(reply.text || (reply.file||{}).name || '').slice(0, 60),
+                       nick: reply.nick || peerNick(reply.addr)};
+  if(grp) Object.assign(m, {audience:[2,3,4], dlv:[], seen:[]});
   render(m);
   setTimeout(() => { m.state='sent'; render(m); }, 400);
-  setTimeout(() => { m.state='delivered'; render(m); }, 1100);
+  setTimeout(() => { m.state='delivered'; if(grp){ m.dlv=[2,3,4]; } render(m); }, 1100);
+  setTimeout(() => { if(grp){ m.seen=[2,3]; } else { m.read = true; } render(m); }, 2600);
   setTimeout(() => render({id:'d'+(++demoId), dir:'in', kind:'text', peer:peer,
-    nick:peerNick(peer), addr:peer, state:'received', ts:Date.now()/1000, secure:true,
+    nick: grp ? 'Sandaru' : peerNick(peer), addr: grp ? 3 : peer, state:'received',
+    ts:Date.now()/1000, secure:true, ref:[grp ? 3 : peer, demoId], reactions:{},
     text:'(demo) heard you via the hub - ' + text.slice(0,48)}), 2000);
 }
-function demoFile(f){
-  const id = 'd' + (++demoId), url = URL.createObjectURL(f);
-  const m = {id:id, dir:'out', kind:'file', nick:S.nick, addr:2, peer:S.selected,
-             state:'sending', secure:true,
+function demoFile(f, to){
+  const id = ++demoId, url = URL.createObjectURL(f);
+  const m = {id:id, dir:'out', kind:'file', nick:S.nick, addr:1, peer:to,
+             state:'sending', secure:true, ref:[1,id], reactions:{},
              file:{name:f.name, mime:f.type, size:f.size, url:url},
              progress:{done:0, total:Math.max(1, Math.ceil(f.size/254))},
              ts:Date.now()/1000};
+  if(isGroup(to)) Object.assign(m, {audience:[2,3,4], dlv:[], seen:[]});
   render(m);
   const step = () => {
     m.progress.done = Math.min(m.progress.total,
                                m.progress.done + Math.ceil(m.progress.total/12));
-    if(m.progress.done >= m.progress.total){ m.state='delivered'; render(m); }
+    if(m.progress.done >= m.progress.total){
+      m.state='delivered'; if(m.audience) m.dlv = [2,3,4]; render(m);
+    }
     else { render(m); setTimeout(step, 240); }
   };
   setTimeout(step, 300);
 }
 
+// --------------------------------------------------- shared with game.js
+window.BPSK = {
+  esc: esc, S: S, post: post, localNote: localNote, peerNick: peerNick,
+  isDemo: () => S.demo,
+  select: select
+};
+
 // -------------------------------------------------------------------- start
+// On a narrow screen the telemetry column would cover the conversation.
+if(window.innerWidth < 960 && $('panel') && $('panel').classList.contains('open')){
+  $('panel').classList.remove('open');
+  if($('togglePanel')) $('togglePanel').classList.remove('on');
+}
 connect();
 setTimeout(() => { if(!sawHello) startDemo(); }, 1200);
 resize(); drawSparks();
+})();
+
+"use strict";
+// r7.1: Snakes & Ladders table. The radio process is authoritative (it runs
+// bpsk_game.py); this file only draws its snapshots and animates the moves it
+// reports. In demo mode (no radio process) a small local engine stands in.
+(function(){
+const B = window.BPSK;
+if(!B) return;
+const esc = B.esc;
+const $ = id => document.getElementById(id);
+const NS = 'http://www.w3.org/2000/svg';
+
+const DEF_LADDERS = {3:22, 8:30, 21:42, 28:55, 36:57, 50:69, 71:92, 80:99};
+const DEF_SNAKES = {17:4, 32:10, 48:26, 62:18, 75:56, 88:67, 95:74, 97:78};
+const COLORS = ['#c0392b', '#2271b3', '#e0a100', '#2e8b57', '#8e44ad', '#e67e22'];
+
+// Board geometry (SVG units): wooden frame, 10 x 10 squares, start dock.
+const F = 34, SQ = 93.2, W = F * 2 + SQ * 10, DOCK = 92, H = W + DOCK;
+
+const G = {
+  snap: null, open: false, seen: null, demo: false, muted: false,
+  disp: {},            // addr -> displayed square (0 = dock)
+  queue: [], busy: false, lastDie: null, lastBy: null,
+  snakes: DEF_SNAKES, ladders: DEF_LADDERS, curves: {}
+};
+try{ G.muted = localStorage.getItem('bpsk.mute') === '1'; }catch(e){}
+
+// ------------------------------------------------------------- geometry
+function sqXY(n){
+  if(n <= 0) return null;
+  const r = Math.floor((n - 1) / 10), k = (n - 1) % 10;
+  const c = r % 2 === 0 ? k : 9 - k;
+  return [F + c * SQ + SQ / 2, F + (9 - r) * SQ + SQ / 2];
+}
+function dockXY(i, n){
+  const span = Math.min(n, 6), w = 120;
+  const x0 = W / 2 - (span - 1) * w / 2;
+  return [x0 + i * w, W + DOCK / 2 + 4];
+}
+function bez(p0, p1, p2, p3, t){
+  const u = 1 - t;
+  return [u*u*u*p0[0] + 3*u*u*t*p1[0] + 3*u*t*t*p2[0] + t*t*t*p3[0],
+          u*u*u*p0[1] + 3*u*u*t*p1[1] + 3*u*t*t*p2[1] + t*t*t*p3[1]];
+}
+function snakeCurve(head, tail, i){
+  const h = sqXY(head), t = sqXY(tail);
+  const dx = t[0] - h[0], dy = t[1] - h[1], len = Math.hypot(dx, dy);
+  const px = -dy / len, py = dx / len, amp = Math.min(150, len * 0.32) * (i % 2 ? 1 : -1);
+  const c1 = [h[0] + dx * 0.3 + px * amp, h[1] + dy * 0.3 + py * amp];
+  const c2 = [h[0] + dx * 0.7 - px * amp, h[1] + dy * 0.7 - py * amp];
+  return [h, c1, c2, t];
+}
+function curveLen(c){
+  let L = 0, prev = c[0];
+  for(let i = 1; i <= 64; i++){
+    const p = bez(c[0], c[1], c[2], c[3], i / 64);
+    L += Math.hypot(p[0] - prev[0], p[1] - prev[1]); prev = p;
+  }
+  return L;
+}
+function el(tag, attrs, parent){
+  const e = document.createElementNS(NS, tag);
+  for(const k in attrs) e.setAttribute(k, attrs[k]);
+  if(parent) parent.appendChild(e);
+  return e;
+}
+
+// ------------------------------------------------------------------ board
+const SNAKE_COLORS = [['#3f8f3a', '#9ccc5a'], ['#b8322a', '#f08a5d'], ['#6c3fa0', '#b48ce0'],
+                      ['#c77d12', '#f5c450'], ['#1f7a7a', '#6fd0c4'], ['#8a2d5c', '#e07aa8'],
+                      ['#2f5f9e', '#7fb0f0'], ['#5b6b1f', '#b5c95a']];
+const TILE = ['#e9b44c', '#d8735b', '#7fb3a3', '#86a8cf'];
+
+function drawBoard(svg){
+  svg.innerHTML = '';
+  svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+  const defs = el('defs', {}, svg);
+  const wood = el('linearGradient', {id:'gWood', x1:'0', y1:'0', x2:'1', y2:'1'}, defs);
+  el('stop', {offset:'0', 'stop-color':'#8a5a2e'}, wood);
+  el('stop', {offset:'.5', 'stop-color':'#b07a43'}, wood);
+  el('stop', {offset:'1', 'stop-color':'#6f4422'}, wood);
+  const grain = el('pattern', {id:'gGrain', width:'60', height:'12', patternUnits:'userSpaceOnUse'}, defs);
+  el('path', {d:'M0 6 Q15 2 30 6 T60 6', stroke:'rgba(60,30,10,.18)', 'stroke-width':'2', fill:'none'}, grain);
+  const paper = el('radialGradient', {id:'gPaper', cx:'.5', cy:'.45', r:'.75'}, defs);
+  el('stop', {offset:'0', 'stop-color':'#fff8e6'}, paper);
+  el('stop', {offset:'1', 'stop-color':'#f1e2bd'}, paper);
+  const shadow = el('filter', {id:'gShadow', x:'-20%', y:'-20%', width:'140%', height:'140%'}, defs);
+  el('feDropShadow', {dx:'3', dy:'5', stdDeviation:'4', 'flood-color':'#3a2410', 'flood-opacity':'.35'}, shadow);
+  COLORS.forEach((c, i) => {
+    const g = el('radialGradient', {id:'gTok' + i, cx:'.35', cy:'.3', r:'.75'}, defs);
+    el('stop', {offset:'0', 'stop-color':'#ffffff', 'stop-opacity':'.85'}, g);
+    el('stop', {offset:'.25', 'stop-color':c}, g);
+    el('stop', {offset:'1', 'stop-color':c, 'stop-opacity':'1'}, g);
+  });
+
+  // frame + dock
+  el('rect', {x:0, y:0, width:W, height:H, rx:26, fill:'url(#gWood)'}, svg);
+  el('rect', {x:0, y:0, width:W, height:H, rx:26, fill:'url(#gGrain)', opacity:.9}, svg);
+  el('rect', {x:F - 6, y:F - 6, width:SQ * 10 + 12, height:SQ * 10 + 12, rx:8,
+              fill:'none', stroke:'#4a2c14', 'stroke-width':4}, svg);
+  el('rect', {x:F, y:F, width:SQ * 10, height:SQ * 10, fill:'url(#gPaper)'}, svg);
+  const dock = el('rect', {x:F, y:W - 4, width:SQ * 10, height:DOCK - 22, rx:14,
+                           fill:'rgba(255,240,210,.18)', stroke:'rgba(40,20,5,.35)',
+                           'stroke-width':2, 'stroke-dasharray':'8 7'}, svg);
+  const dl = el('text', {x:F + 18, y:W + DOCK / 2 - 2, class:'g-docklabel'}, svg);
+  dl.textContent = 'START';
+
+  // squares
+  const sq = el('g', {}, svg);
+  for(let n = 1; n <= 100; n++){
+    const r = Math.floor((n - 1) / 10), k = (n - 1) % 10;
+    const c = r % 2 === 0 ? k : 9 - k;
+    const x = F + c * SQ, y = F + (9 - r) * SQ;
+    const fill = (r + c) % 2 === 0 ? 'rgba(255,250,235,0)' : TILE[(n * 3 + r) % 4];
+    el('rect', {x:x, y:y, width:SQ, height:SQ, fill:fill, opacity:(r + c) % 2 ? .78 : 1,
+                stroke:'rgba(90,60,20,.22)', 'stroke-width':1.2}, sq);
+    const t = el('text', {x:x + 9, y:y + 24, class:'g-num' + (n === 100 ? ' fin' : '')}, sq);
+    t.textContent = n;
+  }
+  const star = sqXY(100);
+  const fin = el('text', {x:star[0], y:star[1] + 22, class:'g-finish'}, svg);
+  fin.textContent = '★ HOME';
+
+  // ladders (drawn under the snakes)
+  const lad = el('g', {filter:'url(#gShadow)'}, svg);
+  Object.keys(G.ladders).forEach(a => {
+    const s = sqXY(+a), e = sqXY(+G.ladders[a]);
+    const dx = e[0] - s[0], dy = e[1] - s[1], L = Math.hypot(dx, dy);
+    const ux = dx / L, uy = dy / L, px = -uy * 15, py = ux * 15;
+    const s0 = [s[0] - ux * 14, s[1] - uy * 14], e0 = [e[0] + ux * 14, e[1] + uy * 14];
+    for(let i = 26; i < L + 10; i += 30){
+      const cx = s0[0] + ux * i, cy = s0[1] + uy * i;
+      el('line', {x1:cx - px, y1:cy - py, x2:cx + px, y2:cy + py, stroke:'#c99555',
+                  'stroke-width':6, 'stroke-linecap':'round'}, lad);
+    }
+    [1, -1].forEach(sg => {
+      el('line', {x1:s0[0] + px * sg, y1:s0[1] + py * sg, x2:e0[0] + px * sg, y2:e0[1] + py * sg,
+                  stroke:'#7a4a22', 'stroke-width':8, 'stroke-linecap':'round'}, lad);
+      el('line', {x1:s0[0] + px * sg - 1.5, y1:s0[1] + py * sg - 1.5, x2:e0[0] + px * sg - 1.5,
+                  y2:e0[1] + py * sg - 1.5, stroke:'rgba(255,220,170,.45)', 'stroke-width':2,
+                  'stroke-linecap':'round'}, lad);
+    });
+  });
+
+  // snakes
+  const sn = el('g', {filter:'url(#gShadow)'}, svg);
+  G.curves = {};
+  Object.keys(G.snakes).sort((a, b) => a - b).forEach((h, i) => {
+    const c = snakeCurve(+h, +G.snakes[h], i);
+    G.curves[h] = c;
+    const d = 'M' + c[0][0] + ' ' + c[0][1] + ' C' + c[1][0] + ' ' + c[1][1] + ' ' +
+              c[2][0] + ' ' + c[2][1] + ' ' + c[3][0] + ' ' + c[3][1];
+    const L = curveLen(c);
+    const col = SNAKE_COLORS[i % SNAKE_COLORS.length];
+    const gid = 'gSnake' + i;
+    const lg = el('linearGradient', {id:gid, gradientUnits:'userSpaceOnUse', x1:c[0][0], y1:c[0][1],
+                                     x2:c[3][0], y2:c[3][1]}, svg.querySelector('defs'));
+    el('stop', {offset:'0', 'stop-color':col[0]}, lg);
+    el('stop', {offset:'1', 'stop-color':col[1]}, lg);
+    el('path', {d:d, stroke:'url(#' + gid + ')', 'stroke-width':10, fill:'none',
+                'stroke-linecap':'round'}, sn);                       // the thin tail
+    el('path', {d:d, stroke:'url(#' + gid + ')', 'stroke-width':22, fill:'none',
+                'stroke-linecap':'round', 'stroke-dasharray':(L * 0.55) + ' ' + L}, sn);
+    el('path', {d:d, stroke:'url(#' + gid + ')', 'stroke-width':16, fill:'none',
+                'stroke-linecap':'round', 'stroke-dasharray':(L * 0.8) + ' ' + L}, sn);
+    el('path', {d:d, stroke:'rgba(0,0,0,.28)', 'stroke-width':14, fill:'none',
+                'stroke-dasharray':'5 13', 'stroke-dashoffset':'-8',
+                'stroke-linecap':'round'}, sn);                       // bands
+    el('path', {d:d, stroke:'rgba(255,255,255,.35)', 'stroke-width':3.5, fill:'none',
+                'stroke-dasharray':(L * 0.82) + ' ' + L, transform:'translate(-3 -3)'}, sn);
+    // head, oriented along the body
+    const p1 = bez(c[0], c[1], c[2], c[3], 0.04);
+    const ang = Math.atan2(c[0][1] - p1[1], c[0][0] - p1[0]) * 180 / Math.PI;
+    const head = el('g', {transform:'translate(' + c[0][0] + ' ' + c[0][1] + ') rotate(' + ang + ')'}, sn);
+    el('path', {d:'M18 0 L32 -5 M18 0 L32 5 M10 0 L18 0', stroke:'#d0233a',
+                'stroke-width':2.5, fill:'none', 'stroke-linecap':'round'}, head);
+    el('ellipse', {cx:0, cy:0, rx:20, ry:15, fill:col[0], stroke:'rgba(0,0,0,.25)', 'stroke-width':1.5}, head);
+    el('ellipse', {cx:-4, cy:-4, rx:9, ry:4, fill:'rgba(255,255,255,.25)'}, head);
+    [-7, 7].forEach(y => {
+      el('circle', {cx:7, cy:y, r:5, fill:'#fffbe8'}, head);
+      el('circle', {cx:8.5, cy:y, r:2.4, fill:'#111'}, head);
+    });
+  });
+  el('g', {class:'g-toks'}, svg);
+}
+
+// ----------------------------------------------------------------- tokens
+function players(){ return (G.snap && G.snap.players) || []; }
+
+function tokenSpot(addr, sqn){
+  const ps = players();
+  if(!sqn){
+    const idx = ps.findIndex(p => p.addr === addr);
+    return dockXY(Math.max(0, idx), ps.length);
+  }
+  const here = ps.filter(p => (G.disp[p.addr] || 0) === sqn).map(p => p.addr);
+  const k = Math.max(0, here.indexOf(addr)), n = Math.max(1, here.length);
+  const c = sqXY(sqn);
+  if(n === 1) return c;
+  const a = (k / n) * Math.PI * 2 - Math.PI / 2, r = 19;
+  return [c[0] + Math.cos(a) * r, c[1] + Math.sin(a) * r];
+}
+
+function syncTokens(svg){
+  const layer = svg.querySelector('.g-toks');
+  if(!layer) return;
+  const ps = players();
+  const want = new Set(ps.map(p => String(p.addr)));
+  layer.querySelectorAll('.g-tok').forEach(t => { if(!want.has(t.dataset.addr)) t.remove(); });
+  ps.forEach((p, i) => {
+    let t = layer.querySelector('.g-tok[data-addr="' + p.addr + '"]');
+    if(!t){
+      t = el('g', {class:'g-tok', 'data-addr':p.addr}, layer);
+      el('ellipse', {cx:3, cy:22, rx:17, ry:6, fill:'rgba(0,0,0,.28)'}, t);
+      el('circle', {cx:0, cy:0, r:21, fill:'url(#gTok' + (i % COLORS.length) + ')',
+                    stroke:'#fff', 'stroke-width':3.5}, t);
+      const tx = el('text', {x:0, y:6, class:'g-tokt'}, t);
+      tx.textContent = initials(p.nick);
+    }
+    if(G.disp[p.addr] == null) G.disp[p.addr] = p.pos || 0;
+  });
+  if(!G.busy) placeAll(svg);
+}
+function initials(n){
+  return String(n || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0] ? w[0].toUpperCase() : '').join('') || '?';
+}
+function placeAll(svg){
+  players().forEach(p => {
+    const t = svg.querySelector('.g-tok[data-addr="' + p.addr + '"]');
+    if(t){
+      const xy = tokenSpot(p.addr, G.disp[p.addr] || 0);
+      t.setAttribute('transform', 'translate(' + xy[0] + ' ' + xy[1] + ')');
+    }
+  });
+}
+
+// ------------------------------------------------------------------ sound
+let actx = null;
+function audio(){
+  if(G.muted) return null;
+  try{
+    if(!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+    if(actx.state === 'suspended') actx.resume();
+  }catch(e){ return null; }
+  return actx;
+}
+function tone(f0, f1, dur, type, vol, delay){
+  const a = audio(); if(!a) return;
+  const t = a.currentTime + (delay || 0);
+  const o = a.createOscillator(), g = a.createGain();
+  o.type = type || 'sine';
+  o.frequency.setValueAtTime(f0, t);
+  if(f1) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol || 0.12, t + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(a.destination);
+  o.start(t); o.stop(t + dur + 0.02);
+}
+function rattle(){
+  const a = audio(); if(!a) return;
+  for(let i = 0; i < 7; i++){
+    const t = a.currentTime + i * 0.065 + Math.random() * 0.02;
+    const len = Math.floor(a.sampleRate * 0.03);
+    const buf = a.createBuffer(1, len, a.sampleRate), d = buf.getChannelData(0);
+    for(let j = 0; j < len; j++) d[j] = (Math.random() * 2 - 1) * Math.pow(1 - j / len, 3);
+    const s = a.createBufferSource(), g = a.createGain(), f = a.createBiquadFilter();
+    f.type = 'bandpass'; f.frequency.value = 1800 + Math.random() * 1500;
+    g.gain.value = 0.35;
+    s.buffer = buf; s.connect(f).connect(g).connect(a.destination); s.start(t);
+  }
+}
+const SFX = {
+  hop: () => tone(520 + Math.random() * 80, 760, 0.07, 'triangle', 0.08),
+  ladder: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0, 0.16, 'triangle', 0.1, i * 0.09)),
+  snake: () => { tone(700, 120, 0.9, 'sawtooth', 0.05); tone(350, 60, 0.9, 'sine', 0.08); },
+  win: () => [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone(f, 0, 0.22, 'square', 0.06, i * 0.13)),
+  bounce: () => tone(300, 200, 0.12, 'triangle', 0.08),
+  turn: () => { tone(880, 0, 0.09, 'sine', 0.07); tone(1175, 0, 0.12, 'sine', 0.07, 0.1); }
+};
+
+// -------------------------------------------------------------- animation
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function anim(dur, fn){
+  return new Promise(res => {
+    const t0 = performance.now();
+    const step = now => {
+      const t = Math.min(1, (now - t0) / dur);
+      fn(t);
+      if(t < 1) requestAnimationFrame(step); else res();
+    };
+    requestAnimationFrame(step);
+  });
+}
+const ease = t => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+
+async function moveToken(svg, addr, mv, speed){
+  const t = svg.querySelector('.g-tok[data-addr="' + addr + '"]');
+  if(!t){ G.disp[addr] = mv.to; return; }
+  const setXY = xy => t.setAttribute('transform', 'translate(' + xy[0] + ' ' + xy[1] + ')');
+  layerTop(t);
+  let cur = tokenSpot(addr, G.disp[addr] || 0);
+  for(const sqn of mv.path){
+    const nxt = sqXY(sqn);
+    const a = cur;
+    await anim(170 / speed, k => {
+      const e = ease(k);
+      setXY([a[0] + (nxt[0] - a[0]) * e, a[1] + (nxt[1] - a[1]) * e - Math.sin(Math.PI * k) * 26]);
+    });
+    if(sqn === 100 && mv.bounce) SFX.bounce(); else SFX.hop();
+    cur = nxt;
+    G.disp[addr] = sqn;
+  }
+  if(mv.via === 'ladder'){
+    SFX.ladder();
+    const a = cur, b = sqXY(mv.to);
+    await sleep(120 / speed);
+    await anim(750 / speed, k => { const e = ease(k); setXY([a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e]); });
+  } else if(mv.via === 'snake'){
+    SFX.snake();
+    const c = G.curves[String(mv.land)];
+    await sleep(140 / speed);
+    if(c) await anim(1100 / speed, k => setXY(bez(c[0], c[1], c[2], c[3], ease(k))));
+  }
+  G.disp[addr] = mv.to;
+  placeAll(svg);
+}
+function layerTop(t){ t.parentNode.appendChild(t); }
+
+function dieFace(n){
+  const pips = {1:[5], 2:[1,9], 3:[1,5,9], 4:[1,3,7,9], 5:[1,3,5,7,9], 6:[1,3,4,6,7,9]}[n] || [];
+  let h = '';
+  for(let i = 1; i <= 9; i++) h += '<i' + (pips.includes(i) ? ' class="on"' : '') + '></i>';
+  return h;
+}
+async function rollDie(n, speed){
+  const d = $('gDie');
+  if(!d) return;
+  rattle();
+  d.classList.remove('tumble'); void d.offsetWidth; d.classList.add('tumble');
+  const end = performance.now() + 620 / speed;
+  while(performance.now() < end){
+    d.innerHTML = dieFace(1 + Math.floor(Math.random() * 6));
+    await sleep(70);
+  }
+  d.innerHTML = dieFace(n);
+}
+
+async function runQueue(){
+  if(G.busy) return;
+  G.busy = true;
+  const svg = $('gSvg');
+  while(G.queue.length){
+    const mv = G.queue.shift();
+    const speed = G.open ? (G.queue.length > 2 ? 3 : 1) : 50;
+    if(G.open && svg){
+      G.lastDie = mv.die; G.lastBy = mv.addr;
+      renderSide();
+      await rollDie(mv.die, speed);
+      await moveToken(svg, mv.addr, mv, speed);
+      if(mv.win){ SFX.win(); confetti(); }
+      await sleep(160 / speed);
+    } else {
+      G.disp[mv.addr] = mv.to;
+    }
+  }
+  G.busy = false;
+  // settle on the authoritative positions
+  players().forEach(p => { G.disp[p.addr] = p.pos || 0; });
+  if(svg) placeAll(svg);
+  renderSide();
+  if(G.snap && G.snap.can_roll && G.open) SFX.turn();
+}
+
+// --------------------------------------------------------------- confetti
+function confetti(){
+  const cv = $('gConfetti');
+  if(!cv) return;
+  const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  cv.width = r.width * dpr; cv.height = r.height * dpr;
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const cols = COLORS.concat(['#ffffff', '#ffd75e']);
+  const parts = [];
+  for(let i = 0; i < 180; i++){
+    parts.push({x: r.width / 2 + (Math.random() - .5) * 80, y: r.height * .45,
+      vx: (Math.random() - .5) * 13, vy: -Math.random() * 13 - 4, s: 4 + Math.random() * 6,
+      a: Math.random() * 6, va: (Math.random() - .5) * .4, c: cols[i % cols.length]});
+  }
+  const t0 = performance.now();
+  const step = now => {
+    const t = (now - t0) / 1000;
+    ctx.clearRect(0, 0, r.width, r.height);
+    parts.forEach(p => {
+      p.vy += 0.32; p.x += p.vx; p.y += p.vy; p.a += p.va; p.vx *= .99;
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.a);
+      ctx.globalAlpha = Math.max(0, 1 - t / 3);
+      ctx.fillStyle = p.c; ctx.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2);
+      ctx.restore();
+    });
+    if(t < 3) requestAnimationFrame(step); else ctx.clearRect(0, 0, r.width, r.height);
+  };
+  requestAnimationFrame(step);
+}
+
+// ------------------------------------------------------------------- shell
+function build(){
+  const ov = $('gameOv');
+  if(!ov || ov.dataset.built) return;
+  ov.dataset.built = '1';
+  ov.innerHTML =
+    '<div class="gwin" role="dialog" aria-label="Snakes and Ladders">' +
+      '<div class="ghead">' +
+        '<div class="gtitle"><span class="gt1">Snakes <em>&amp;</em> Ladders</span>' +
+        '<span class="gt2">a table for everyone on the air &middot; dice nobody can choose</span></div>' +
+        '<button class="gbtn ghost" id="gMute" title="Sound on/off"></button>' +
+        '<button class="gbtn ghost gx" id="gClose" title="Close (Esc)">&times;</button>' +
+      '</div>' +
+      '<div class="gbody">' +
+        '<div class="gboardwrap"><svg id="gSvg" class="gboard" xmlns="http://www.w3.org/2000/svg"></svg>' +
+        '<canvas id="gConfetti" class="gconf"></canvas></div>' +
+        '<div class="gside" id="gSide"></div>' +
+      '</div>' +
+    '</div>';
+  ov.addEventListener('click', e => { if(e.target === ov) close(); });
+  $('gClose').onclick = close;
+  $('gMute').onclick = () => {
+    G.muted = !G.muted;
+    try{ localStorage.setItem('bpsk.mute', G.muted ? '1' : '0'); }catch(e){}
+    muteIcon();
+  };
+  muteIcon();
+  $('gSide').addEventListener('click', e => {
+    const b = e.target.closest('[data-act]');
+    if(b && !b.disabled) act(b.dataset.act);
+  });
+  drawBoard($('gSvg'));
+}
+function muteIcon(){
+  const b = $('gMute');
+  if(b) b.innerHTML = G.muted
+    ? '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="m23 9-6 6M17 9l6 6"/></svg>'
+    : '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>';
+}
+
+function open(){
+  build();
+  G.open = true;
+  $('gameOv').classList.add('show');
+  $('gameOv').setAttribute('aria-hidden', 'false');
+  audio();
+  if(G.snap) G.seen = G.snap.gid + ':' + G.snap.phase + ':' + G.snap.t;
+  dot();
+  const svg = $('gSvg');
+  if(G.snap){ players().forEach(p => { if(!G.busy) G.disp[p.addr] = p.pos || 0; }); syncTokens(svg); }
+  renderSide();
+}
+function close(){
+  G.open = false;
+  const ov = $('gameOv');
+  if(ov){ ov.classList.remove('show'); ov.setAttribute('aria-hidden', 'true'); }
+}
+document.addEventListener('keydown', e => {
+  if(!G.open) return;
+  if(e.key === 'Escape'){ close(); return; }
+  const tag = (e.target && e.target.tagName) || '';
+  if((e.key === ' ' || e.code === 'Space') && !/INPUT|TEXTAREA|BUTTON/.test(tag)){
+    e.preventDefault();
+    if(G.snap && G.snap.can_roll && !G.busy) act('roll');
+  }
+});
+
+function dot(){
+  const d = $('gameDot');
+  if(!d) return;
+  const s = G.snap;
+  const live = s && ['lobby', 'reveal', 'play'].includes(s.phase);
+  const key = s ? s.gid + ':' + s.phase + ':' + s.t : null;
+  d.className = 'gamedot' + (live ? ' on' : '') + (live && !G.open && key !== G.seen ? ' new' : '') +
+                (s && s.can_roll ? ' turn' : '');
+}
+
+function act(kind){
+  if(G.demo) return demoAct(kind);
+  audio();
+  B.post('/api/game', JSON.stringify({action: kind}), {'Content-Type':'application/json'})
+    .catch(() => B.localNote('game action failed - is the radio process running?'));
+  if(kind === 'roll'){ const b = $('gRoll'); if(b) b.disabled = true; }
+}
+
+// ---------------------------------------------------------------- sidebar
+function nameOf(addr){
+  const p = players().find(x => x.addr === addr);
+  return p ? p.nick : B.peerNick(addr);
+}
+function colorOf(addr){
+  const p = players().find(x => x.addr === addr);
+  return p ? p.color : '#999';
+}
+function renderSide(){
+  const box = $('gSide');
+  if(!box) return;
+  const s = G.snap;
+  let h = '';
+  if(!s || s.phase === 'cancelled'){
+    h += '<div class="gstatus"><b>No table yet</b><span>Open one and everyone on the air can join. ' +
+         '1 to 6 players.</span></div>' +
+         '<button class="gbtn big" data-act="new">Open a table</button>';
+  } else {
+    const me = s.me;
+    let head = '', sub = '';
+    if(s.phase === 'lobby'){ head = 'Table open'; sub = s.creator_name + ' is gathering players'; }
+    else if(s.phase === 'reveal'){ head = 'Shuffling the dice…'; sub = 'every player adds a secret (commit → reveal)'; }
+    else if(s.phase === 'play'){
+      head = s.turn === me ? 'Your turn' : nameOf(s.turn) + '’s turn';
+      sub = 'roll ' + (s.t + 1);
+    } else if(s.phase === 'over'){
+      head = (s.winner === me ? 'You won!' : s.winner_name + ' won!');
+      sub = 'after ' + s.t + ' rolls';
+    } else if(s.phase === 'void'){
+      head = 'Game void';
+      sub = 'a fairness check failed (below) - open a new table';
+    }
+    h += '<div class="gstatus' + (s.phase === 'over' ? ' won' : '') + '"><b>' + esc(head) + '</b><span>' + esc(sub) + '</span></div>';
+    h += '<div class="gplayers">' + players().map(p =>
+      '<div class="gp' + (s.turn === p.addr && s.phase === 'play' ? ' turn' : '') +
+      (s.winner === p.addr ? ' win' : '') + '">' +
+      '<i class="gsw" style="background:' + esc(p.color) + '"></i>' +
+      '<span class="gpn">' + esc(p.nick) + (p.addr === me ? ' <small>you</small>' : '') + '</span>' +
+      '<span class="gpos">' + (p.pos ? '▣ ' + p.pos : 'start') + '</span>' +
+      '<i class="gon' + (p.online ? ' on' : '') + '" title="' + (p.online ? 'on the air' : 'not heard') + '"></i></div>'
+    ).join('') + '</div>';
+    if(s.phase === 'lobby'){
+      if(s.can_join) h += '<button class="gbtn big" data-act="join">Join the table</button>';
+      if(s.can_start) h += '<button class="gbtn big" data-act="start"' + (players().length ? '' : ' disabled') +
+                           '>Start with ' + players().length + ' player' + (players().length === 1 ? '' : 's') + '</button>';
+      if(!s.can_join && !s.can_start) h += '<div class="gwait">waiting for ' + esc(s.creator_name) + ' to start…</div>';
+    }
+    if(s.phase === 'play' || s.phase === 'over' || s.phase === 'reveal'){
+      const by = G.lastBy != null ? nameOf(G.lastBy) : '';
+      h += '<div class="gdiebox"><div class="die" id="gDie">' + dieFace(G.lastDie || 1) + '</div>' +
+           '<div class="gdiel">' + (G.lastDie ? esc(by) + ' rolled <b>' + G.lastDie + '</b>' : 'the die') + '</div></div>';
+    }
+    if(s.phase === 'play'){
+      h += '<button class="gbtn roll" id="gRoll" data-act="roll"' + (s.can_roll && !G.busy ? '' : ' disabled') + '>' +
+           (s.can_roll ? 'Roll the die <small>space</small>' : 'Waiting for ' + esc(nameOf(s.turn))) + '</button>';
+      if(!s.can_roll && s.auto_in != null) h += '<div class="gwait" id="gAuto" data-t="' + (Date.now() + s.auto_in * 1000) +
+           '">if ' + esc(nameOf(s.turn)) + ' is away, the table rolls for them</div>';
+    }
+    if(s.phase === 'over' || s.phase === 'void') h += '<button class="gbtn big" data-act="new">New table</button>';
+    if(s.can_cancel) h += '<button class="gbtn ghost small" data-act="cancel">Close the table</button>';
+    const moves = (s.moves || []).slice().reverse();
+    if(moves.length){
+      h += '<div class="glog">' + moves.map(m =>
+        '<div><i class="gsw" style="background:' + esc(colorOf(m.addr)) + '"></i>' +
+        esc(nameOf(m.addr)) + ' <b>' + m.die + '</b> ' + (m.from || 'start') + ' → ' + m.land +
+        (m.via === 'ladder' ? ' <span class="up">ladder → ' + m.to + '</span>' : '') +
+        (m.via === 'snake' ? ' <span class="dn">snake → ' + m.to + '</span>' : '') +
+        (m.bounce ? ' <span class="dn">bounced</span>' : '') +
+        (m.extra ? ' <span class="up">six: again</span>' : '') +
+        (m.auto ? ' <span class="au">auto</span>' : '') + '</div>').join('') + '</div>';
+    }
+    (s.flags || []).forEach(f => { h += '<div class="gflag">⚠ ' + esc(f) + '</div>'; });
+  }
+  h += '<div class="gfair">The dice come from a seed every player contributed a secret to (commit–reveal), ' +
+       'so nobody, not even the table’s creator, can choose them. Exactly 100 wins; ' +
+       'an overshoot bounces back. A six rolls again.</div>';
+  box.innerHTML = h;
+}
+setInterval(() => {
+  const a = $('gAuto');
+  if(a && G.snap && G.snap.phase === 'play'){
+    const left = Math.max(0, Math.round((+a.dataset.t - Date.now()) / 1000));
+    a.textContent = left > 0 ? 'auto-roll for ' + nameOf(G.snap.turn) + ' in ' + left + ' s'
+                             : 'auto-rolling for ' + nameOf(G.snap.turn) + '…';
+  }
+}, 500);
+
+// ------------------------------------------------------------ public API
+function update(snap, move){
+  const prev = G.snap;
+  G.snap = snap || null;
+  if(snap){
+    if(snap.ladders) G.ladders = snap.ladders;
+    if(snap.snakes) G.snakes = snap.snakes;
+    if(!prev || prev.gid !== snap.gid){
+      G.disp = {}; G.queue = []; G.lastDie = null; G.lastBy = null;
+    }
+  }
+  const svg = $('gSvg');
+  if(svg) syncTokens(svg);
+  if(move) { G.queue.push(move); runQueue(); }
+  else if(!G.busy){ players().forEach(p => { G.disp[p.addr] = p.pos || 0; }); if(svg) placeAll(svg); }
+  if(G.open && G.snap) G.seen = G.snap.gid + ':' + G.snap.phase + ':' + G.snap.t;
+  renderSide();
+  dot();
+}
+
+// -------------------------------------------------------------- demo mode
+// A local stand-in for bpsk_game.py when the page runs with no radio.
+const D = {g: null};
+function dmove(pos, d){
+  const path = []; let p = pos, bounced = false;
+  for(let i = 0; i < d; i++){ if(p === 100 || (bounced && p > 0)){ p--; bounced = true; } else p++; path.push(p); }
+  const land = p; let via = null;
+  if(DEF_LADDERS[land]){ via = 'ladder'; p = DEF_LADDERS[land]; }
+  else if(DEF_SNAKES[land]){ via = 'snake'; p = DEF_SNAKES[land]; }
+  return {path: path, land: land, to: p, via: via, bounce: bounced};
+}
+function dsnap(){
+  const g = D.g; if(!g) return null;
+  const cur = g.phase === 'play' ? g.players[g.cur].addr : null;
+  return {gid: g.gid, phase: g.phase, creator: 1, creator_name: 'Rivija', t: g.t,
+    players: g.players.map((p, i) => ({addr: p.addr, nick: p.nick, pos: p.pos, color: COLORS[i], online: true, revealed: true})),
+    turn: cur, winner: g.winner, winner_name: g.winner ? g.players.find(p => p.addr === g.winner).nick : null,
+    moves: g.moves.slice(-6), me: 1, mine: true, can_join: false, can_start: g.phase === 'lobby',
+    can_roll: g.phase === 'play' && cur === 1, can_cancel: g.phase !== 'over',
+    auto_in: g.phase === 'play' ? 20 : null, flags: [], ladders: DEF_LADDERS, snakes: DEF_SNAKES};
+}
+function droll(){
+  const g = D.g, p = g.players[g.cur];
+  const d = 1 + Math.floor(Math.random() * 6);
+  const m = dmove(p.pos, d);
+  const mv = Object.assign({t: g.t, addr: p.addr, die: d, from: p.pos, extra: false, win: m.to === 100, auto: false}, m);
+  p.pos = m.to; g.t++;
+  if(mv.win){ g.phase = 'over'; g.winner = p.addr; }
+  else if(d === 6 && g.sixes < 2){ g.sixes++; mv.extra = true; }
+  else { g.sixes = 0; g.cur = (g.cur + 1) % g.players.length; }
+  g.moves.push(mv);
+  update(dsnap(), mv);
+  botTurn();
+}
+function botTurn(){
+  const g = D.g;
+  if(!g || g.phase !== 'play') return;
+  const p = g.players[g.cur];
+  if(p.addr !== 1) setTimeout(() => { if(D.g === g && g.phase === 'play' && g.players[g.cur] === p) droll(); },
+                              1300 + Math.random() * 900);
+}
+function demoAct(kind){
+  audio();
+  if(kind === 'new'){
+    D.g = {gid: 'demo' + Math.floor(Math.random() * 1e4), phase: 'lobby', t: 0, cur: 0, sixes: 0, winner: null,
+           moves: [], players: [{addr: 1, nick: 'Rivija', pos: 0}]};
+    update(dsnap(), null);
+    setTimeout(() => { if(D.g && D.g.phase === 'lobby'){ D.g.players.push({addr: 2, nick: 'Pasindu', pos: 0}); update(dsnap(), null); } }, 900);
+    setTimeout(() => { if(D.g && D.g.phase === 'lobby'){ D.g.players.push({addr: 3, nick: 'Sandaru', pos: 0}); update(dsnap(), null); } }, 1700);
+  } else if(kind === 'start' && D.g){
+    D.g.phase = 'reveal'; update(dsnap(), null);
+    setTimeout(() => { D.g.phase = 'play'; update(dsnap(), null); botTurn(); }, 900);
+  } else if(kind === 'roll' && D.g && D.g.phase === 'play' && D.g.players[D.g.cur].addr === 1){
+    droll();
+  } else if(kind === 'cancel' && D.g){
+    D.g.phase = 'cancelled'; update(dsnap(), null);
+  }
+}
+
+window.BPSKGame = {
+  update: update, open: open, close: close,
+  demo: () => { G.demo = true; },
+  state: () => ({snap: G.snap, disp: Object.assign({}, G.disp), busy: G.busy, queue: G.queue.length})
+};
 })();
 
 </script>

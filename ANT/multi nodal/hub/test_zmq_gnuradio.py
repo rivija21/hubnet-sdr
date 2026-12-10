@@ -7,8 +7,8 @@ Each node is a separate GNU Radio process running the BPSK MAC Node block -
 the same file the .grc embeds - behind the flowgraph's RRC filter, in its own
 directory with its own keys. bpsk_zmq_air.py is the channel. Everything is
 driven through each node's HTTP API, as the browser would: the nodes must
-elect a hub, range, carry a chat line and a file, and survive the hub being
-killed.
+elect a hub, range, carry a chat line and a file, a group message and a
+group file (r7.1), and survive the hub being killed.
 """
 
 import json
@@ -163,6 +163,40 @@ def main():
               % seen, flush=True)
         check('members land within +-8 samples of their slots under the '
               'GNU Radio scheduler', ok)
+
+        print('\n--- r7.1 group channel through the real block', flush=True)
+
+        def keyed(x):
+            g = (api(x, '/api/stats').get('group') or {})
+            return g.get('our_key_at') == 2 and g.get('keys_from') == 2
+        ok = wait(lambda: all(keyed(x) for x in PORTS), 40)
+        check('every node holds the others\' group keys', ok)
+        t1 = time.time()
+        api(a, '/api/send', {'text': 'hello everyone over gnuradio', 'to': 'all'})
+
+        def got_group(addr, text):
+            st = api(addr, '/api/state')
+            return any(m.get('text') == text and m.get('dir') == 'in'
+                       and m.get('peer') == 0 for m in st['messages'])
+        ok = wait(lambda: all(got_group(x, 'hello everyone over gnuradio')
+                              for x in PORTS if x != a), 20)
+        check('group message from %d reaches both others (%.1f s)'
+              % (a, time.time() - t1), ok)
+        gdata = os.urandom(12000)
+        r = api(b, '/api/upload', gdata, headers={
+            'Content-Type': 'application/octet-stream',
+            'X-Filename': 'group.bin', 'X-To': '0'})
+        gid = r.get('id')
+        t1 = time.time()
+
+        def have(x):
+            p = os.path.join(dirs[x], 'chat_files', 'rx_group.bin')
+            return os.path.exists(p) and open(p, 'rb').read() == gdata
+        ok = wait(lambda: all(have(x) for x in PORTS if x != b), 40)
+        check('12 kB group file from %d intact at both others (%.1f s)'
+              % (b, time.time() - t1), ok)
+        ok = wait(lambda: msg_state(b, gid) == 'delivered', 20)
+        check('the sender sees the group file delivered to 2/2', ok)
 
         print('\n--- kill the hub process', flush=True)
         procs[hub].send_signal(signal.SIGTERM)

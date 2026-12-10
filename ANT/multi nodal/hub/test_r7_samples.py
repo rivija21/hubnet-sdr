@@ -1,4 +1,4 @@
-"""r7 end to end through the real modem (bpsk_sample_sim).
+"""r7 / r7.1 end to end through the real modem (bpsk_sample_sim).
 
     python3 test_r7_samples.py
 
@@ -93,6 +93,25 @@ def main():
           rx_file(sim, c, 's.bin') == data)
     st = sim.radios[b].node.rx.stats
     print('     receiver at %d: %s' % (b, st))
+
+    print('\n--- r7.1 group channel through the modem')
+    sim.run(30, until=lambda s: all(
+        s.app(x).group.snapshot(s.now)['keys_from'] == 3 for x in addrs))
+    gm = sim.app(c).submit('text', text='group hello from the weak node', to=0)
+    t0 = sim.now
+    ok = sim.run(15, until=lambda s: all(
+        any(mm.get('text') == 'group hello from the weak node'
+            and mm.get('peer') == 0 for mm in s.app(x).messages)
+        for x in addrs if x != c))
+    check('weak member -> everyone, one broadcast (%.1f s)' % (sim.now - t0),
+          ok)
+    gdata = os.urandom(15000)
+    sim.app(a).submit('file', name='g.bin', mime='', data=gdata, to=0)
+    t0 = sim.now
+    ok = sim.run(40, until=lambda s: all(rx_file(s, x, 'g.bin') == gdata
+                                         for x in addrs if x != a))
+    check('15 kB group file intact at all three others, the weak one '
+          'included (%.1f s)' % (sim.now - t0), ok)
 
     print('\n--- the hub disappears')
     old = hubs[0]
