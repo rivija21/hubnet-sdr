@@ -75,7 +75,7 @@ def t_clean():
     got = {f['data']: f for f in out}
     check('all 12 frames decoded', all(f in got for f in frames),
           '%d/12' % len(got))
-    want = [1000 + 17 + 32 * o + 2 * P.DELAY for o in offs]
+    want = [1000 + 17 + o + 2 * P.DELAY for o in offs]
     err = [got[f]['sync'] - s for f, s in zip(frames, want) if f in got]
     check('sync index exact (TX delay + RX matched filter)',
           err and max(abs(e) for e in err) == 0, str(sorted(set(err))))
@@ -129,6 +129,99 @@ def t_offsets():
               ok == 4, '%d' % ok)
 
 
+def t_qpsk_mixed():
+    print('\n--- pi/4-DQPSK: mixed frames in one burst')
+    frames = frames_of(12, 300)
+    mods = [P.MOD_QPSK if i % 3 else P.MOD_BPSK for i in range(12)]
+    w, offs = burst(list(zip(frames, mods)))
+    out, rx = receive(channel(w, delay=17, cfo=-2500, phase=2.2, snr_db=25))
+    got = {f['data']: f for f in out}
+    check('12/12 decoded', all(f in got for f in frames), '%d' % len(got))
+    check('payload modulation read from the header',
+          all(got[f]['mod'] == m for f, m in zip(frames, mods) if f in got))
+    want = [1000 + 17 + o + 2 * P.DELAY for o in offs]
+    have = [got[f]['sync'] for f in frames if f in got]
+    check('sync index exact for both modulations', have == want)
+    cfo = np.mean([f['cfo_hz'] for f in out])
+    check('carrier offset estimate within 100 Hz', abs(cfo + 2500) < 100,
+          '%.0f Hz' % cfo)
+    n_b = sum(P.frame_samples(300, m) for m in mods)
+    check('a QPSK payload byte takes 16 samples (frame of 300: %d vs %d)'
+          % (P.frame_samples(300, 1), P.frame_samples(300, 0)),
+          P.frame_samples(300, 1) == 12 * 32 + 300 * 16
+          and offs[-1] + P.frame_samples(300, mods[-1])
+          == 8 * 32 + n_b + 11 * 2 * 32)
+    check('rx counted %d QPSK frames' % rx.stats['frames_qpsk'],
+          rx.stats['frames_qpsk'] == mods.count(P.MOD_QPSK))
+
+
+def t_qpsk_awgn():
+    print('\n--- pi/4-DQPSK: AWGN against theory (322-byte frames)')
+    n = 60
+    rows = []
+    for snr in (17, 15, 14, 13):
+        frames = frames_of(n, 322)
+        w, _ = burst([(f, P.MOD_QPSK) for f in frames])
+        out, _ = receive(channel(w, delay=5, cfo=800, snr_db=snr))
+        ok = sum(1 for f in out if f['data'] in set(frames))
+        est = np.mean([f['snr_db'] for f in out]) if out else float('nan')
+        th = n * (1 - P.frame_loss(snr, 322, P.MOD_QPSK))
+        sd = np.sqrt(max(th * (1 - th / n), 1.0))
+        rows.append((snr, ok, est, th, sd))
+        print('     Es/N0 %2d dB: %2d/%d frames (theory %.1f)  estimate '
+              '%.1f dB  BER theory %.1e' % (snr, ok, n, th, est,
+                                            P.ber(snr, P.MOD_QPSK)))
+    check('within 3 sigma of theory at every point',
+          all(abs(r[1] - r[3]) <= 3 * r[4] + 1 for r in rows))
+    check('estimate within 1 dB (decided-symbol SNR)',
+          all(abs(r[2] - r[0]) < 1.0 for r in rows if not np.isnan(r[2])))
+    check('BPSK theory matches the r7 check (10 dB, 2400 bits: 5.3%)',
+          abs(P.frame_loss(10, 296, P.MOD_BPSK) - 0.053) < 0.003)
+
+
+def t_qpsk_offsets():
+    print('\n--- pi/4-DQPSK: carrier offset, clock offset, 1200-byte frames')
+    for cfo in (-20000, 20000):
+        frames = frames_of(10, 300)
+        w, _ = burst([(f, P.MOD_QPSK) for f in frames])
+        out, _ = receive(channel(w, delay=3, cfo=cfo, snr_db=22))
+        ok = sum(1 for f in out if f['data'] in set(frames))
+        check('CFO %+d Hz: 10/10' % cfo, ok == 10, '%d' % ok)
+    for ppm in (50, -50, 100):
+        frames = frames_of(4, 1200)
+        w, _ = burst([(f, P.MOD_QPSK) for f in frames])
+        out, _ = receive(channel(w, delay=3, cfo=1000, ppm=ppm, snr_db=22))
+        ok = sum(1 for f in out if f['data'] in set(frames))
+        check('%+d ppm clock: 4/4 (timing tracked on both axes)' % ppm,
+              ok == 4, '%d' % ok)
+
+
+def t_qpsk_stream():
+    print('\n--- continuous downlink, mixed modulation, filler between')
+    sm = P.StreamModulator()
+    frames = [frames_of(1, 200 + i)[0] for i in range(16)]   # odd and even
+    parts, syncs, at = [], [], 0
+    for i, f in enumerate(frames):
+        mod = P.MOD_QPSK if i % 2 else P.MOD_BPSK
+        segs = P.phy_segs(f, mod) + [(P.fill(3 + i), P.MOD_BPSK)]
+        syncs.append(at + P.DELAY)
+        parts.append(sm.push(segs))
+        at += P.segs_samples(segs)
+    w = np.concatenate(parts)
+    out, _ = receive(channel(w, delay=0, cfo=4000, snr_db=24), block=3000)
+    got = {f['data']: f for f in out}
+    check('16/16 frames, alternating modulation, no duplicates',
+          len(out) == 16 and all(f in got for f in frames), '%d' % len(out))
+    check('sync indices exact',
+          [got[f]['sync'] for f in frames if f in got]
+          == [1000 + s + P.DELAY for s in syncs])
+    check('odd QPSK payloads padded to whole byte-equivalents',
+          all(P.segs_samples(P.phy_segs(f, P.MOD_QPSK)) % 32 == 0
+              and P.segs_samples(P.phy_segs(f, P.MOD_QPSK))
+              == 32 * P.airtime(len(f), P.MOD_QPSK) for f in frames)
+          and P.airtime(201, P.MOD_QPSK) == 12 + 101)
+
+
 def t_blocks():
     print('\n--- block boundaries and frames spanning blocks')
     frames = frames_of(20, 700)
@@ -141,21 +234,34 @@ def t_blocks():
               ok == 20 and len(out) == 20, '%d of %d' % (ok, len(out)))
 
 
+def _cut(segs, cuts):
+    """Re-cut a segment list at byte positions counted over all segments."""
+    flat = [(bytes([c]), m) for b, m in segs for c in b]
+    out = []
+    for a, b in zip(cuts[:-1], cuts[1:]):
+        out.append(flat[a:b])
+    return out
+
+
 def t_stream():
     print('\n--- continuous downlink: StreamModulator == one burst')
     frames = frames_of(6, 120)
-    stream, offs = P.burst_layout(frames, preamble=4)
-    whole = P.Modulator.burst(stream)
+    frames = [(f, P.MOD_QPSK if i % 2 else P.MOD_BPSK)
+              for i, f in enumerate(frames)]
+    segs, offs = P.burst_layout(frames, preamble=4)
+    whole = P.Modulator.burst(segs)
     sm = P.StreamModulator()
-    parts = []
-    cuts = [0, 7, 100, 101, 260, len(stream)]
-    for a, b in zip(cuts[:-1], cuts[1:]):
-        parts.append(sm.push(stream[a:b]))
+    nb = sum(len(b) for b, _ in segs)
+    parts = [sm.push(c) for c in _cut(segs, [0, 7, 100, 101, 260, 333, nb])]
     joined = np.concatenate(parts)
     n = len(joined)
-    check('identical samples however the bytes are cut',
+    check('identical samples however the segments are cut',
           np.allclose(joined, whole[:n], atol=1e-5))
-    check('32 samples per byte', n == 32 * len(stream))
+    check('32 samples per DBPSK byte, 16 per QPSK byte',
+          n == P.segs_samples(segs))
+    old = P.StreamModulator().push(P.fill(64))
+    check('DBPSK filler: same waveform as r7 (real, +-1 start state)',
+          np.max(np.abs(old.imag)) < 1e-5 and abs(old[P.DELAY].real) > 0.3)
 
 
 def t_collision():
@@ -212,7 +318,8 @@ def t_speed():
 
 
 def main():
-    for t in (t_clean, t_snr_sweep, t_offsets, t_blocks, t_stream,
+    for t in (t_clean, t_snr_sweep, t_offsets, t_qpsk_mixed, t_qpsk_awgn,
+              t_qpsk_offsets, t_qpsk_stream, t_blocks, t_stream,
               t_collision, t_noise_only, t_speed):
         t()
     print()

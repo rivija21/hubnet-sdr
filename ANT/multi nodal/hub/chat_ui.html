@@ -262,7 +262,7 @@ aside:not(.open){display:none}
 .pempty{padding:10px 12px;font-size:12px;color:var(--ink-3);font-style:italic}
 .row.hidden{display:none}
 .mtable{margin-top:10px;font-family:var(--mono);font-size:10px;color:var(--ink-2)}
-.mtable .mh,.mtable .mr{display:grid;grid-template-columns:38px 1fr 1fr 1fr;gap:4px;padding:3px 0;
+.mtable .mh,.mtable .mr{display:grid;grid-template-columns:30px .9fr 1.3fr 1.2fr .8fr;gap:4px;padding:3px 0;
   border-bottom:1px dotted var(--line)}
 .mtable .mh{color:var(--ink-3);letter-spacing:.06em;text-transform:uppercase;font-size:8.5px}
 @media(max-width:960px){.peers{width:72px}.pmeta,.net-sub,.plist-h{display:none}
@@ -355,6 +355,12 @@ aside:not(.open){display:none}
 .gamedot.on{display:block}
 .gamedot.new{background:var(--warn);animation:pulse 1.2s infinite}
 .gamedot.turn{background:var(--bad);animation:pulse .9s infinite}
+
+/* r7.2: modulation badges (MAC panel, member table, signal pane). */
+.mod{font-family:var(--mono);font-size:9px;font-weight:700;letter-spacing:.04em;padding:0 4px;
+  border-radius:3px;border:1px solid var(--line);color:var(--ink-3);white-space:nowrap}
+.mod.q{color:var(--card);background:var(--accent);border-color:var(--accent)}
+.mod+.mod{margin-left:3px}
 
 /* r7.1: Snakes & Ladders table. A warm, classic board game look of its own,
    independent of the chat theme. */
@@ -472,7 +478,7 @@ aside:not(.open){display:none}
       </div>
       <div class="who">
         <h1 id="title">BPSK Link Terminal</h1>
-        <div class="sub" id="subtitle">r7.1 &middot; hub-scheduled TDMA &middot; group channel &middot; differential BPSK</div>
+        <div class="sub" id="subtitle">r7.2 &middot; hub-scheduled TDMA &middot; group channel &middot; adaptive DBPSK / &pi;/4-DQPSK</div>
       </div>
     </div>
 
@@ -566,7 +572,7 @@ aside:not(.open){display:none}
           <span><b>/group</b> group keys</span>
           <span>hover a message to reply or react</span>
           <span>drag, drop or paste to attach</span>
-          <span class="cap" id="cap">frag 256 B &middot; SR window 128 &middot; 250 kb/s</span>
+          <span class="cap" id="cap">frag 256 B &middot; SR window 128 &middot; 250 / 500 kb/s</span>
         </div>
         <input type="file" id="file" hidden multiple>
       </div>
@@ -591,6 +597,8 @@ aside:not(.open){display:none}
           <div class="kv"><span>hub / term</span><span id="mHub">--</span></div>
           <div class="kv"><span>cycle / lead</span><span id="mCycle">--</span></div>
           <div class="kv"><span>downlink / uplink</span><span id="mFreq">--</span></div>
+          <div class="kv"><span>modulation</span><span id="mLink">--</span></div>
+          <div class="kv"><span>&pi;/4-DQPSK tx / rx / lost</span><span id="mQpsk">0 / 0 / 0</span></div>
           <div class="kv"><span>loop latency</span><span id="mLam">--</span></div>
           <div class="kv"><span>last ranging error</span><span id="mErr">--</span></div>
           <div class="kv"><span>MAPs tx / rx / missed</span><span id="mMaps">0 / 0 / 0</span></div>
@@ -677,6 +685,7 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g,
   c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
 const set = (id, text) => { const e = $(id); if(e) e.textContent = text; };
+const html = (id, h) => { const e = $(id); if(e && e.innerHTML !== h) e.innerHTML = h; };
 const cssv = k => (getComputedStyle(document.documentElement)
   .getPropertyValue(k).trim() || '120,120,120');
 const num = (v, d) => (v == null || isNaN(v)) ? '--' : Number(v).toFixed(d||0);
@@ -1221,24 +1230,54 @@ function applyMac(m){
   set('mCont', (st.cont_ok||0) + ' / ' + (st.cont_fail||0));
   set('mRelay', (st.relayed||0) + ' / ' + (st.relay_drop||0));
   set('mLate', (st.late||0) + ' / ' + (st.listens||0));
+  set('mQpsk', (st.qpsk_tx||0) + ' / ' + (st.qpsk_rx||0) + ' / ' + (st.qpsk_bad||0));
+  // r7.2: modulation of this node's link (member) or of the broadcast (hub).
+  const up = (m.up || {}), dn = (m.down || {});
+  if(role === 'hub')
+    html('mLink', 'broadcast ' + modBadge(m.group_mod, 2) +
+         (m.modulation && m.modulation !== 'auto' ? ' forced' : ''));
+  else if(up.mod || dn.mod)
+    html('mLink', '↑ ' + modBadge(up.mod, 2) + ' ' + num(up.snr, 1) + ' · ↓ ' +
+         modBadge(dn.mod, 2) + ' ' + num(dn.snr, 1) + ' dB');
+  else set('mLink', '--');
+  S.mod = role === 'hub' ? m.group_mod : (role === 'member' ? dn.mod : null);
+  S.upMod = role === 'member' ? up.mod : null;
   const t = $('mMembers');
   if(t){
     const mem = m.members || {};
     const keys = Object.keys(mem).sort((a,b) => a - b);
     t.innerHTML = (role === 'hub' && keys.length)
-      ? '<div class="mh"><span>node</span><span>timing</span><span>SNR</span><span>heard</span></div>' +
-        keys.map(k => { const x = mem[k];
-          return '<div class="mr"><span>' + esc(k) + '</span><span>' + num(x.err) +
-                 '</span><span>' + num(x.snr, 1) + ' dB</span><span>' +
-                 num((x.heard || 0) * (m.C || 200000) / 1e6, 1) + ' s</span></div>'; }).join('')
+      ? '<div class="mh"><span>node</span><span>timing</span><span>SNR ↑ / ↓</span>' +
+        '<span>mod ↑ ↓</span><span>heard</span></div>' +
+        keys.map(k => { const x = mem[k], u = x.up || {}, d = x.down || {};
+          return '<div class="mr" title="' + esc(modWhy(u, d)) + '"><span>' + esc(k) +
+                 '</span><span>' + num(x.err) + '</span><span>' + num(u.snr == null ? x.snr : u.snr, 1) +
+                 ' / ' + num(d.snr, 1) + '</span><span>' + modBadge(u.mod, 1) + modBadge(d.mod, 1) +
+                 '</span><span>' + num((x.heard || 0) * (m.C || 200000) / 1e6, 1) + ' s</span></div>'; }).join('')
       : '';
   }
   if(m.f_down && m.f_up){
-    const down = (m.f_down/1e6).toFixed(1), up = (m.f_up/1e6).toFixed(1);
+    const down = (m.f_down/1e6).toFixed(1), upf = (m.f_up/1e6).toFixed(1);
     set('subtitle', role === 'hub'
-      ? 'TX ' + down + ' ↓ · RX ' + up + ' ↑ MHz · hub · group channel · DBPSK'
-      : 'TX ' + up + ' ↑ · RX ' + down + ' ↓ MHz · TDMA · group channel · DBPSK');
+      ? 'TX ' + down + ' ↓ · RX ' + upf + ' ↑ MHz · hub · group channel · broadcast ' + (m.group_mod || 'BPSK')
+      : 'TX ' + upf + ' ↑ · RX ' + down + ' ↓ MHz · TDMA · group channel · ' +
+        (up.mod ? up.mod + ' ↑ ' + dn.mod + ' ↓' : 'BPSK'));
   }
+}
+
+function modText(mod){ return mod === 'QPSK' ? 'π/4-DQPSK' : 'DBPSK'; }
+function modBadge(mod, short){
+  // short: 1 -> Q / B, 2 -> QPSK / BPSK, else the full name
+  if(!mod) return '<b class="mod">--</b>';
+  const q = mod === 'QPSK';
+  const t = short === 1 ? (q ? 'Q' : 'B') : short === 2 ? mod : modText(mod);
+  return '<b class="mod' + (q ? ' q' : '') + '" title="' + modText(mod) + '">' + t + '</b>';
+}
+function modWhy(u, d){
+  return 'uplink: ' + modText(u.mod) + (u.why ? ' (' + u.why + ')' : '') +
+         (u.loss == null ? '' : ', QPSK loss ' + (100*u.loss).toFixed(1) + '%') +
+         '\ndownlink: ' + modText(d.mod) + (d.why ? ' (' + d.why + ')' : '') +
+         (d.loss == null ? '' : ', QPSK loss ' + (100*d.loss).toFixed(1) + '%');
 }
 
 function applyGroup(g){
@@ -1290,11 +1329,13 @@ function applyStats(s){
   set('kUp', Math.floor(s.uptime||0) + ' s');
   set('kRev', s.revision || '--');
   set('thNow', rate(s.tx_bps) + ' / ' + rate(s.rx_bps));
-  set('snrNow', snr == null ? '-- dB' : Number(snr).toFixed(1) + ' dB');
+  applyMac(s.mac);
+  html('snrNow', (snr == null ? '-- dB' : Number(snr).toFixed(1) + ' dB') +
+       (S.mod ? ' ' + modBadge(S.mod) : ''));
   if(s.frag_size)
     set('cap', 'frag ' + s.frag_size + ' B · SR window ' + (s.window||'-') +
-        ' · ' + (s.max_retries||0) + ' retries · 250 kb/s');
-  applyMac(s.mac);
+        ' · ' + (s.max_retries||0) + ' retries · ' +
+        (S.upMod === 'QPSK' ? '500 kb/s π/4-DQPSK' : S.upMod ? '250 kb/s DBPSK' : '250 / 500 kb/s'));
   applySecurity(s.security || {});
   applyGroup(s.group);
   showSelected();
@@ -1726,13 +1767,14 @@ function startDemo(){
       ack_tx: 731+k*2, ack_rx: 802+k*2, rx_dup: 1, dropped: 0, frag_lost: 0,
       file_rounds: 0, queued: (k%5===0)?12:0, inflight: (k%5===0)?40:4,
       tx_payload_bytes: 168200+k*1600, rx_payload_bytes: 70600+k*600,
-      uptime: 303+k, revision:'r7.1-group', window: 128, fast_retx: 3, rx_skipped: 0,
+      uptime: 303+k, revision:'r7.2-qpsk', window: 128, fast_retx: 3, rx_skipped: 0,
       frag_size:256, max_retries:5,
       peers: {'3': {rto: 1.0, srtt: 0.46}},
       mac: {role:'member', admitted:true, hub:2, term:1, cycle: 1200+k*5, lead:2,
             C:200000, lam:71300, last_err:0, f_down:905.2e6, f_up:910.2e6,
             online:[2,3,4], stats:{map_rx:1200+k*5, map_missed:3, bursts_tx:420+k*3,
-            cont_ok:14, cont_fail:2, late:0}},
+            cont_ok:14, cont_fail:2, late:0, qpsk_tx:880+k*4, qpsk_rx:2140+k*9, qpsk_bad:2},
+            up:{mod:'QPSK', snr:snr+0.4}, down:{mod:'QPSK', snr:snr}},
       group: {kid: 0x3fa1, secure:true, online:3, our_key_at:3, keys_from:3, inflight:0, queued:0,
               srtt:0.34, rto:0.8, sign_fp:'7c1e90a4d2b35f60',
               stats:{tx:41+k, resent:2, echoed:41+k, rx:96+k*2, rx_dup:3, nack_tx:4, esc_tx:0,

@@ -86,6 +86,11 @@ _SPACES = re.compile(r'\s+')
 _UNSET = object()
 
 
+def _dbpsk_cost(link_len, dst=None):
+    """Airtime of a link frame when the MAC gives no cost model (DBPSK)."""
+    return mac.frame_cost(link_len)
+
+
 def _safe_filename(name):
     """Sanitise a local filename without discarding non-Latin scripts."""
     name = _SPACES.sub('_', link.clean_name(name or '').strip())
@@ -984,16 +989,33 @@ class ChatApp(object):
         if m['role'] == 'hub':
             for a, info in sorted(m.get('members', {}).items(),
                                   key=lambda kv: int(kv[0])):
-                rows.append('  member %3s  timing err %s  SNR %s dB  '
-                            'backlog %s/%s  bursts %s'
-                            % (a, info['err'], info['snr'], info['hi'],
+                up, dn = info.get('up') or {}, info.get('down') or {}
+                rows.append('  member %3s  timing err %s  up %s %s dB  down '
+                            '%s %s dB  backlog %s/%s  bursts %s'
+                            % (a, info['err'], up.get('mod'), up.get('snr'),
+                               dn.get('mod'), dn.get('snr'), info['hi'],
                                info['bulk'], info['bursts']))
-            rows.append('  relay queue %d frames, group cache %d frames'
-                        % (m.get('relay_q', 0), m.get('gcache', 0)))
+                for d, x in (('up', up), ('down', dn)):
+                    if x.get('changes'):
+                        rows.append('              %s: %s (%d change%s, '
+                                    'QPSK loss %s)'
+                                    % (d, x.get('why'), x['changes'],
+                                       '' if x['changes'] == 1 else 's',
+                                       '--' if x.get('loss') is None else
+                                       '%.1f%%' % (100 * x['loss'])))
+            rows.append('  broadcast %s, modulation %s; relay queue %d frames, '
+                        'group cache %d frames'
+                        % (m.get('group_mod'), m.get('modulation'),
+                           m.get('relay_q', 0), m.get('gcache', 0)))
         else:
+            up, dn = m.get('up') or {}, m.get('down') or {}
             rows.append('  admitted %s  loop latency %s samples  last ranging '
                         'error %s' % (m.get('admitted'), m.get('lam'),
                                       m.get('last_err')))
+            rows.append('  link: up %s (%s dB at the hub), down %s (%s dB '
+                        'here); QPSK frames heard %s, lost %s'
+                        % (up.get('mod'), up.get('snr'), dn.get('mod'),
+                           dn.get('snr'), dn.get('qok'), dn.get('qbad')))
         st = m['stats']
         rows.append('  MAPs tx/rx %d/%d missed %d  bursts tx/rx %d/%d  late %d'
                     '  contention %d ok %d fail %d  relayed %d dropped %d'
@@ -1001,6 +1023,10 @@ class ChatApp(object):
                        st['bursts_tx'], st['bursts_rx'], st['late'],
                        st['cont_tx'], st['cont_ok'], st['cont_fail'],
                        st['relayed'], st['relay_drop']))
+        rows.append('  pi/4-DQPSK frames tx %d rx %d lost %d, modulation '
+                    'changes %d' % (st.get('qpsk_tx', 0), st.get('qpsk_rx', 0),
+                                    st.get('qpsk_bad', 0),
+                                    st.get('mod_changes', 0)))
         return rows
 
     def _secure_report(self, now, arg=''):
@@ -1098,18 +1124,21 @@ class ChatApp(object):
         self._game_events(evs)
 
     # MAC interface ---------------------------------------------------------
-    def frame_cost(self, plain_len):
-        """On-air bytes of a plaintext link frame once sealed."""
-        return mac.frame_cost(plain_len + self.link.seal_overhead)
+    def frame_cost(self, plain_len, dst=None, cost=None):
+        """On-air bytes of a plaintext link frame to dst once sealed."""
+        return (cost or _dbpsk_cost)(plain_len + self.link.seal_overhead, dst)
 
-    def mac_pull(self, budget, now, max_frames=None):
+    def mac_pull(self, budget, now, max_frames=None, cost=None):
         """Frames for the MAC, cheapest-to-wait last, within budget bytes.
 
         Order: handshakes and repair requests; link SACKs, retransmissions
         and chat; group resends, receipts and chat; then bulk (pairwise file
         fragments and group file fragments, alternating which goes first).
+        cost(link_len, dst) is the MAC's airtime of a frame to dst (r7.2:
+        it depends on the link's modulation); DBPSK when not given.
         """
         self._clock = now
+        cost = cost or _dbpsk_cost
         frames = []
         rem = [int(budget)]
         while self._ctl and (max_frames is None or len(frames) < max_frames):
@@ -1119,7 +1148,7 @@ class ChatApp(object):
                 # drop it. SecureLink retries once the peer is back.
                 self._ctl.popleft()
                 continue
-            c = mac.frame_cost(len(raw))
+            c = cost(len(raw), dst)
             if c > rem[0]:
                 break
             self._ctl.popleft()
@@ -1131,15 +1160,15 @@ class ChatApp(object):
         if self.sec_error is not None:
             return frames
 
-        def fits(plain_len):
-            c = self.frame_cost(plain_len)
+        def fits(plain_len, dst=None):
+            c = self.frame_cost(plain_len, dst, cost)
             if c <= rem[0]:
                 rem[0] -= c
                 return True
             return False
 
         def gfits(link_len):
-            c = mac.frame_cost(link_len)
+            c = cost(link_len, link.BROADCAST)
             if c <= rem[0]:
                 rem[0] -= c
                 return True
@@ -1176,13 +1205,16 @@ class ChatApp(object):
         self._group_actions(self.group.take_events(), now)
         return frames
 
-    def mac_backlog(self, now):
-        ctl = sum(mac.frame_cost(len(raw)) for raw, dst in self._ctl
+    def mac_backlog(self, now, cost=None):
+        cost = cost or _dbpsk_cost
+        ctl = sum(cost(len(raw), dst) for raw, dst in self._ctl
                   if self.reachable(dst))
         if self.sec_error is not None:
             return ctl, 0
-        hi, bulk = self.link.backlog(now, self.frame_cost)
-        ghi, gbulk = self.group.backlog(now, mac.frame_cost)
+        hi, bulk = self.link.backlog(
+            now, lambda n, dst=None: self.frame_cost(n, dst, cost))
+        ghi, gbulk = self.group.backlog(
+            now, lambda n: cost(n, link.BROADCAST))
         return hi + ctl + ghi, bulk + gbulk
 
     def mac_rx(self, frm, now):
@@ -1243,6 +1275,13 @@ class ChatApp(object):
             elif name == 'mac_admitted':
                 self._emit('mac', role=self.mac_role, hub=self.hub,
                            admitted=bool(ev.get('ok')))
+            elif name == 'mac_mod':
+                # r7.2: shown from the MAC snapshot; logged here.
+                if ev.get('dir') == 'self':
+                    self._log('[radio] link to the hub: up %s, down %s'
+                              % (ev.get('up'), ev.get('down')))
+                    self._emit('mac', role=self.mac_role, hub=self.hub,
+                               up=ev.get('up'), down=ev.get('down'))
 
     def _sweep_rx_parts(self, now):
         with self._lock:

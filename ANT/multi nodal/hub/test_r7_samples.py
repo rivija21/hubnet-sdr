@@ -15,6 +15,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
+import bpsk_phy as P                                            # noqa: E402
 import bpsk_sample_sim as S                                     # noqa: E402
 
 FAILURES = []
@@ -75,6 +76,25 @@ def main():
           4 in hub.members and snr[4] is not None
           and min(snr[a] for a in snr if a != 4) - snr[4] > 8)
 
+    print('\n--- r7.2 adaptive modulation through the modem')
+    sim.run(10, until=lambda s: all(
+        (mm.ul.mod, mm.dl.mod) == ((P.MOD_BPSK, P.MOD_BPSK) if x == 4 else
+                                   (P.MOD_QPSK, P.MOD_QPSK))
+        for x, mm in s.mac(hubs[0]).members.items()))
+    mods = {x: (P.MOD_NAME[mm.ul.mod], P.MOD_NAME[mm.dl.mod],
+                round(mm.dl.snr or 0, 1))
+            for x, mm in hub.members.items()}
+    print('     (up, down, reported downlink SNR): %s' % mods)
+    check('strong members pi/4-DQPSK both ways, the weak one DBPSK',
+          all(mods[x][:2] == (('BPSK', 'BPSK') if x == 4 else
+                              ('QPSK', 'QPSK')) for x in mods))
+    check('downlink SNR reported by each member within 2 dB of its uplink '
+          'SNR at the hub (symmetric channel)',
+          all(abs(hub.members[x].dl.snr - hub.members[x].ul.snr) < 2.0
+              for x in mods))
+    check('broadcast frames DBPSK while the weak member is on the air',
+          hub.group_mod == P.MOD_BPSK)
+
     print('\n--- traffic')
     m = [a for a in addrs if a != hubs[0]]
     a, b, c = m
@@ -93,6 +113,21 @@ def main():
           rx_file(sim, c, 's.bin') == data)
     st = sim.radios[b].node.rx.stats
     print('     receiver at %d: %s' % (b, st))
+    q = os.urandom(60000)
+    fq = sim.app(a).submit('file', name='q.bin', mime='', data=q, to=b)
+    t0 = sim.now
+    sim.run(40, until=lambda s: state(s.app(a), fq) in ('delivered', 'failed'))
+    tq = sim.now - t0
+    check('60 kB strong -> strong over pi/4-DQPSK both hops intact (%.1f s)'
+          % tq, rx_file(sim, b, 'q.bin') == q)
+    rs = sim.radios[b].node.rx.stats
+    hs = sim.radios[hubs[0]].node.rx.stats
+    print('     pi/4-DQPSK frames decoded: hub %d, member %d; lost to CRC: '
+          'hub %d, member %d' % (hs['frames_qpsk'], rs['frames_qpsk'],
+                                 sim.mac(hubs[0]).stats['qpsk_bad'],
+                                 sim.mac(b).stats['qpsk_bad']))
+    check('pi/4-DQPSK on both hops through the real modem',
+          hs['frames_qpsk'] > 100 and rs['frames_qpsk'] > 100)
 
     print('\n--- r7.1 group channel through the modem')
     sim.run(30, until=lambda s: all(

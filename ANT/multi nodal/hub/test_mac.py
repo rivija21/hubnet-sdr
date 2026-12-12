@@ -119,11 +119,13 @@ def t_throughput():
               '%.0f kb/s' % (n, total, rates[n]),
               rx_file(sim, b, 'bulk.bin') == data)
     spread = max(rates.values()) / max(1e-9, min(rates.values()))
-    check('goodput with 16 nodes within 10%% of 3 nodes (%.2fx)' % spread,
-          spread < 1.1)
-    check('member -> member steady goodput above 150 kb/s (BPSK 250 kb/s '
-          'raw, two hops)', min(rates.values()) > 150,
-          '%.0f' % min(rates.values()))
+    # r7.2: the MAP and maintenance grants stay DBPSK and grow with N, so
+    # they are a larger share of a pi/4-DQPSK cycle than they were in r7.
+    check('goodput with 16 nodes within 15%% of 3 nodes (%.2fx)' % spread,
+          spread < 1.15)
+    check('member -> member steady goodput above 250 kb/s (pi/4-DQPSK, '
+          '500 kb/s raw, two hops; DBPSK in test_r72)',
+          min(rates.values()) > 250, '%.0f' % min(rates.values()))
 
 
 def t_aggregate():
@@ -147,7 +149,8 @@ def t_aggregate():
     intact = all(rx_file(sim, b, 'f%d.bin' % a) == d for a, b, _, d in mids)
     check('6 simultaneous 60 kB transfers all intact', intact)
     agg = 6 * 480.0 / dt
-    check('aggregate goodput %.0f kb/s (one shared uplink)' % agg, agg > 120)
+    check('aggregate goodput %.0f kb/s (one shared uplink, pi/4-DQPSK)'
+          % agg, agg > 200)
     done_at = {}
     for a, b, m, _ in mids:
         done_at[a] = None

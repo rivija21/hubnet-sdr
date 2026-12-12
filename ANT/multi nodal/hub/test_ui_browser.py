@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""r7.1 browser test: three live nodes (offline demo), three Chromium pages.
+"""r7.1/r7.2 browser test: three live nodes (offline demo), three Chromium pages.
 
     python3 test_ui_browser.py [--shots DIR]
 
 Needs Python Playwright and Chromium (skipped otherwise). Drives the real
-UI: group chat, reply, reaction, typing, seen receipts, image downscaling,
+UI: modulation shown per link (r7.2), group chat, reply, reaction, typing,
+seen receipts, image downscaling,
 a voice note through a fake microphone, and a whole game of Snakes &
 Ladders, then checks the layout at phone width. Screenshots go to --shots.
 """
@@ -97,6 +98,22 @@ def main():
                     timeout=60000)
             check('every page shows Everyone, keyed 2/2 (%.0f s)'
                   % (time.time() - t_start), True)
+
+            print('\n--- r7.2 modulation in the MAC panel')
+            for pg in pages:
+                pg.wait_for_function(
+                    "() => { const e = document.getElementById('mLink');"
+                    " return e && /QPSK/.test(e.textContent); }",
+                    timeout=30000)
+            txt = [pg.evaluate("() => document.getElementById('mLink')"
+                               ".textContent") for pg in pages]
+            check('every page shows pi/4-DQPSK (%s)' % txt,
+                  all('QPSK' in t and 'BPSK' not in t for t in txt))
+            badges = max(pg.evaluate("() => document.querySelectorAll("
+                                     "'#mMembers .mod.q').length")
+                         for pg in pages)
+            check('the hub lists both members Q up and Q down (%d badges)'
+                  % badges, badges == 4)
 
             print('\n--- group chat, reply, reaction, typing, seen')
             p1.click('.prow.grp')

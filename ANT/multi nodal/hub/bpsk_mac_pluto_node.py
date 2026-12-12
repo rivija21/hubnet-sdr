@@ -1,9 +1,15 @@
 """GNU Radio block for an r7 node: MAC, encryption, ARQ, chat UI and modem.
 
+r7.2: the modem sends DBPSK or pi/4-DQPSK per frame (bpsk_phy) and the MAC
+adapts each link (bpsk_adapt). BPSK_MODULATION=bpsk|qpsk in the environment
+forces one, BPSK_QPSK_DB=enter,exit moves the thresholds; the flowgraph is
+unchanged.
+
 These files must sit in the same directory as the flowgraph:
 
     bpsk_node.py      wires the layers below into one object
-    bpsk_phy.py       numpy DBPSK burst modem (TX waveform, RX detector)
+    bpsk_phy.py       numpy DBPSK / pi/4-DQPSK burst modem (TX, RX detector)
+    bpsk_adapt.py     r7.2 per-link modulation choice
     bpsk_mac.py       hub / member MAC: MAP, grants, ranging, relay, election
     bpsk_link.py      multi-peer Selective Repeat ARQ, file transfer
     bpsk_secure.py    Noise KK sessions per peer, sealing
@@ -72,7 +78,7 @@ _load_error = ''
 try:
     _mods = {}
     for _name in ('bpsk_crypto', 'bpsk_link', 'bpsk_secure', 'bpsk_phy',
-                  'bpsk_mac', 'bpsk_app', 'bpsk_node'):
+                  'bpsk_adapt', 'bpsk_mac', 'bpsk_app', 'bpsk_node'):
         _mods[_name] = _load(_name)
         if _mods[_name] is None:
             raise ImportError('%s.py not found next to the flowgraph' % _name)
@@ -101,7 +107,7 @@ def _to_text(msg):
 
 
 class blk(gr.sync_block):
-    """BPSK MAC Node: r7 hub/member MAC, chat application and DBPSK modem."""
+    """BPSK MAC Node: r7 hub/member MAC, chat application and the modem."""
 
     def __init__(self, my_addr=1, role='auto', nickname='', http_port=8088,
                  open_ui=True, f_down=905.2e6, f_up=910.2e6, security=True,
@@ -151,9 +157,12 @@ class blk(gr.sync_block):
         if self.node is not None:
             self._say(self.app.banner())
             self._say('MAC: role %s, f_down %.3f MHz, f_up %.3f MHz, cycle %d '
-                      'ms, lead %d, uplink preamble %d B'
+                      'ms, lead %d, uplink preamble %d B, modulation %s'
                       % (cfg.role, cfg.f_down / 1e6, cfg.f_up / 1e6,
-                         int(cycle_ms), int(lead), int(preamble)))
+                         int(cycle_ms), int(lead), int(preamble),
+                         cfg.modulation if cfg.modulation != 'auto' else
+                         'adaptive (pi/4-DQPSK from %.1f dB, DBPSK below '
+                         '%.1f dB)' % (cfg.qpsk_enter_db, cfg.qpsk_exit_db)))
 
     # ------------------------------------------------------------ plumbing
     def _say(self, text):

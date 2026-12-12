@@ -45,7 +45,7 @@ import struct
 import zlib
 from collections import OrderedDict, deque
 
-VERSION = 3              # r7.1: 3 (group frames); r7: 2
+VERSION = 4              # r7.2: 4 (MAP v2, UPHDR v2, QPSK); r7.1: 3; r7: 2
 HDR_LEN = 10
 CRC_LEN = 4
 SCRAM_LEN = 1        # clear-text scrambler offset byte
@@ -79,8 +79,8 @@ FT_NAME = {FT_IDLE: 'IDLE', FT_DATA: 'DATA', FT_ACK: 'ACK',
            FT_HS_INIT: 'HS_INIT', FT_HS_RESP: 'HS_RESP', FT_MAP: 'MAP',
            FT_UPHDR: 'UPHDR', FT_GROUP: 'GROUP', FT_GCTL: 'GCTL'}
 
-REVISION = 'r7.1-group'
-WIRE_COMPAT = 'r7.1'
+REVISION = 'r7.2-qpsk'
+WIRE_COMPAT = 'r7.2'
 
 MAX_NACK_INDICES = 120     # fragment indices that fit in one NACK frame
 
@@ -530,8 +530,9 @@ class LinkState(object):
     def pull(self, now, fits, max_frames=None, bulk=True, urgent=True):
         """Hand the MAC the most urgent frames that fit.
 
-        fits(link_frame_len) -> bool must consume the frame's airtime from the
-        caller's budget when it returns True. Order: owed SACKs, due
+        fits(link_frame_len, dst) -> bool must consume the frame's airtime
+        from the caller's budget when it returns True (r7.2: the airtime of a
+        frame depends on the modulation of the link to dst). Order: owed SACKs, due
         retransmissions, window syncs, high priority, bulk - destinations
         round-robin within each class. r7.1: urgent=False skips everything
         but bulk and bulk=False skips bulk, so the app can put the group
@@ -565,7 +566,7 @@ class LinkState(object):
             frame = build(FT_ACK, src, self.my_addr, 0,
                           self.rx[src]['base'], payload, 0,
                           int(now * 1000))
-            if not fits(len(frame)):
+            if not fits(len(frame), src):
                 return out
             emit(frame, src)
             self.stats['ack_tx'] += 1
@@ -591,7 +592,7 @@ class LinkState(object):
                     self._abandon(out, p, entry, now)
                     continue
                 frame = self._frame(p, entry, retry=True)
-                if not fits(len(frame)):
+                if not fits(len(frame), dst):
                     p.due[seq] = True
                     p.due.move_to_end(seq, last=False)
                     return out
@@ -617,7 +618,7 @@ class LinkState(object):
                 return out
             frame = build(FT_IDLE, dst, self.my_addr, 0, p.base(), b'',
                           self._flags(FLAG_SYNC), 0)
-            if not fits(len(frame)):
+            if not fits(len(frame), dst):
                 return out
             p.sync_left -= 1
             p.sync_next = now + 0.5
@@ -646,7 +647,7 @@ class LinkState(object):
                     entry = dict(item, seq=p.tx_seq, tries=1,
                                  bulk=(queue_name == 'txq'), fast=False)
                     frame = self._frame(p, entry, retry=False)
-                    if not fits(len(frame)):
+                    if not fits(len(frame), dst):
                         return out
                     q.popleft()
                     p.tx_seq = seq_add(p.tx_seq, 1)
@@ -678,7 +679,8 @@ class LinkState(object):
     def backlog(self, now, cost):
         """(high, bulk) airtime in bytes the MAC should ask a grant for.
 
-        cost(link_len) gives the on-air bytes of one frame (PHY + seal + pad).
+        cost(link_len, dst) gives the on-air bytes of one frame (PHY + seal +
+        pad) to dst.
         New frames are counted up to one window per destination: a grant
         arrives two or three cycles after the report, by which time SACKs have
         normally reopened the window. Counting only the space open right now
@@ -687,22 +689,22 @@ class LinkState(object):
         hi = bulk = 0
         for src, due in self._ack_due.items():
             if due and src in self.rx and self._gate(src, now):
-                hi += cost(LINK_OVERHEAD + SACK_LEN)
+                hi += cost(LINK_OVERHEAD + SACK_LEN, src)
         for dst, p in self.tx.items():
             if not self._gate(dst, now):
                 continue
             for seq in p.due:
                 e = p.outq.get(seq)
                 if e is not None:
-                    hi += cost(LINK_OVERHEAD + len(e['payload']))
+                    hi += cost(LINK_OVERHEAD + len(e['payload']), dst)
             if p.sync_left:
-                hi += cost(LINK_OVERHEAD)
+                hi += cost(LINK_OVERHEAD, dst)
             space = self.window
             for item in list(p.txq_hi)[:space]:
-                hi += cost(LINK_OVERHEAD + len(item['payload']))
+                hi += cost(LINK_OVERHEAD + len(item['payload']), dst)
             space -= min(space, len(p.txq_hi))
             for item in list(p.txq)[:space]:
-                bulk += cost(LINK_OVERHEAD + len(item['payload']))
+                bulk += cost(LINK_OVERHEAD + len(item['payload']), dst)
         return hi, bulk
 
     def _abandon(self, out, p, entry, now):

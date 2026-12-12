@@ -26,10 +26,17 @@ and is driven by bpsk_node.Node (radio or simulator):
     tick(i_now, now)                    timers
     tx_items(i_to, now) -> [item]       what to transmit, committed up to i_to
 
-A TX item is {'start': index, 'data': bytes, 'syncs': [sample offsets],
-'frames': [link frames], 'kind': 'stream' | 'fill' | 'burst'}. The hub's
-items are contiguous and byte-aligned (one endless carrier); a member's are
-separate bursts with silence between them.
+A TX item is {'start': index, 'data': bytes or [(bytes, mod)] segments,
+'syncs': [sample offsets], 'frames': [link frames], 'mods': [payload
+modulation of each frame], 'kind': 'stream' | 'fill' | 'burst'}. The hub's
+items are contiguous and 32-sample aligned (one endless carrier); a member's
+are separate bursts with silence between them.
+
+r7.2: every frame's payload is DBPSK or pi/4-DQPSK (bpsk_phy). MAP and UPHDR
+are always DBPSK; the hub picks the rest per member and direction
+(bpsk_adapt.LinkAdapt): the uplink modulation travels in each grant, the
+downlink one in the PHY header of each frame. Airtime stays counted in
+byte-equivalents of 32 samples, so a pi/4-DQPSK byte costs half of one.
 """
 
 import json
@@ -37,12 +44,13 @@ import os
 import random
 import struct
 
+import bpsk_adapt as AD
 import bpsk_group as GR
 import bpsk_link as L
 import bpsk_phy as P
 
-MAP_VERSION = 1
-UPHDR_VERSION = 1
+MAP_VERSION = 2              # r7.2: grant modulation, feedback SNR
+UPHDR_VERSION = 2            # r7.2: downlink SNR and pi/4-DQPSK frame counts
 
 # Grant kinds (MAP)
 G_DATA, G_CONT, G_RANGE, G_MAINT, G_ACK = 0, 1, 2, 3, 4
@@ -50,27 +58,44 @@ KIND_NAME = {G_DATA: 'data', G_CONT: 'contention', G_RANGE: 'ranging',
              G_MAINT: 'maintenance', G_ACK: 'ack'}
 # Feedback flags (MAP)
 FB_HEARD, FB_ADMITTED, FB_CONT, FB_TIMING = 0x1, 0x2, 0x4, 0x8
+FB_UL_QPSK, FB_DL_QPSK = 0x10, 0x20      # r7.2: this member's modulations
 # UPHDR flags
 UF_RANGING, UF_CONT, UF_LEAVING, UF_LATE = 0x1, 0x2, 0x4, 0x8
 SLOT_GRANT, SLOT_RANGING = 0, 0xFF
 
 PAD = 2                      # filler bytes between frames inside a burst
 POST = 2                     # postamble bytes
-UPHDR_LEN = 16
-UPHDR_PHY = P.PHY_OVERHEAD + L.LINK_OVERHEAD + UPHDR_LEN      # 43
+_UPHDR = struct.Struct('!BBHBBHIBHBBHH')
+_MAPHEAD = struct.Struct('!BBHH')
+
+UPHDR_LEN = _UPHDR.size      # 21 (r7.1: 16)
+UPHDR_PHY = P.PHY_OVERHEAD + L.LINK_OVERHEAD + UPHDR_LEN      # 48
 FILL_STEP = 16               # bytes of downlink filler per timeline step
 TAIL = P.NTAPS - 1           # pulse tails past the last symbol
-
-_UPHDR = struct.Struct('!BBHBBHIBHB')
-_MAPHEAD = struct.Struct('!BBHH')
+DATA_LINK = L.LINK_OVERHEAD + 256 + 37   # a full sealed 256-byte fragment
 
 ROLE_HUB, ROLE_MEMBER, ROLE_LISTEN, ROLE_ELECTION = (
     'hub', 'member', 'listen', 'election')
 
 
-def frame_cost(link_len):
-    """On-air bytes one link frame costs inside a burst or the downlink."""
-    return P.PHY_OVERHEAD + link_len + PAD
+def frame_cost(link_len, mod=P.MOD_BPSK):
+    """Byte-equivalents one link frame costs inside a burst or the downlink.
+
+    DBPSK: 12 + len + 2. pi/4-DQPSK: 12 + ceil(len / 2) + 2 (the PHY header
+    and the pad between frames stay DBPSK).
+    """
+    return P.airtime(link_len, mod) + PAD
+
+
+def _q(db):
+    """SNR in quarter dB for one byte; 0 = not known."""
+    if db is None:
+        return 0
+    return max(1, min(255, int(round(float(db) * 4))))
+
+
+def _unq(v):
+    return None if not v else v / 4.0
 
 
 def _u24(n):
@@ -117,12 +142,14 @@ def pack_map(m):
     out += bytes([len(members)]) + bytes(members)
     grants = list(m['grants'])[:MAX_MAP_GRANTS]
     out += bytes([len(grants)])
-    for addr, kind, off, ln in grants:
-        out += bytes([addr & 0xFF, kind & 0xFF]) + _u24(off) + _u24(ln)
+    for addr, kind, off, ln, mod in grants:
+        out += bytes([addr & 0xFF, (kind & 0x3F) | ((mod & 3) << 6)]) \
+            + _u24(off) + _u24(ln)
     fb = list(m['feedback'])[:MAX_MAP_FEEDBACK]
     out += bytes([len(fb)])
-    for addr, flags, rseq, err in fb:
-        out += bytes([addr & 0xFF, flags & 0xFF, rseq & 0xFF]) + _s24(err)
+    for addr, flags, rseq, err, snr in fb:
+        out += bytes([addr & 0xFF, flags & 0xFF, rseq & 0xFF]) + _s24(err) \
+            + bytes([_q(snr)])
     return bytes(out)
 
 
@@ -153,15 +180,16 @@ def unpack_map(pl):
         i += 1
         grants = []
         for _ in range(ng):
-            grants.append((pl[i], pl[i + 1], _read_u24(pl[i + 2:i + 5]),
-                           _read_u24(pl[i + 5:i + 8])))
+            grants.append((pl[i], pl[i + 1] & 0x3F, _read_u24(pl[i + 2:i + 5]),
+                           _read_u24(pl[i + 5:i + 8]), pl[i + 1] >> 6))
             i += 8
         nf = pl[i]
         i += 1
         fb = []
         for _ in range(nf):
-            fb.append((pl[i], pl[i + 1], pl[i + 2], _read_s24(pl[i + 3:i + 6])))
-            i += 6
+            fb.append((pl[i], pl[i + 1], pl[i + 2], _read_s24(pl[i + 3:i + 6]),
+                       _unq(pl[i + 6])))
+            i += 7
         if i > len(pl) or C <= 0:
             return None
         return {'flags': flags, 'term': term, 'n': n, 'base': base,
@@ -173,24 +201,46 @@ def unpack_map(pl):
         return None
 
 
-def pack_uphdr(flags, k, slot, rseq, hi, bulk, hub, term, sub=0):
+def pack_uphdr(flags, k, slot, rseq, hi, bulk, hub, term, sub=0,
+               dl_snr=None, dl_qok=0, dl_qbad=0):
     return _UPHDR.pack(UPHDR_VERSION, flags & 0xFF, k & 0xFFFF, slot & 0xFF,
                        rseq & 0xFF, min(int(hi), 0xFFFF),
                        min(int(bulk), 0xFFFFFFFF), hub & 0xFF, term & 0xFFFF,
-                       sub & 0xFF)
+                       sub & 0xFF, _q(dl_snr), dl_qok & 0xFFFF,
+                       dl_qbad & 0xFFFF)
 
 
 def unpack_uphdr(pl):
     if len(pl) < _UPHDR.size:
         return None
-    ver, flags, k, slot, rseq, hi, bulk, hub, term, sub = _UPHDR.unpack_from(pl)
+    (ver, flags, k, slot, rseq, hi, bulk, hub, term, sub, dl_snr, dl_qok,
+     dl_qbad) = _UPHDR.unpack_from(pl)
     if ver != UPHDR_VERSION:
         return None
     return {'flags': flags, 'k': k, 'slot': slot, 'rseq': rseq, 'hi': hi,
-            'bulk': bulk, 'hub': hub, 'term': term, 'sub': sub}
+            'bulk': bulk, 'hub': hub, 'term': term, 'sub': sub,
+            'dl_snr': _unq(dl_snr), 'dl_qok': dl_qok, 'dl_qbad': dl_qbad}
 
 
 # ----------------------------------------------------------------- config
+def env_modulation():
+    v = os.environ.get('BPSK_MODULATION', '').strip().lower()
+    return v if v in ('auto', 'bpsk', 'qpsk') else 'auto'
+
+
+def env_thresholds(enter=18.0, exit_=15.0):
+    """BPSK_QPSK_DB=enter,exit (dB) for bench calibration; bad values are
+    ignored."""
+    v = os.environ.get('BPSK_QPSK_DB', '').strip()
+    try:
+        a, b = (float(x) for x in v.split(','))
+        if 0 < b <= a < 60:
+            return a, b
+    except ValueError:
+        pass
+    return enter, exit_
+
+
 class MacConfig(object):
     """MAC parameters (SPEC_r7 section 13). The hub's values travel in every
     MAP, so a member never needs its own C, L, G or P to match."""
@@ -214,7 +264,13 @@ class MacConfig(object):
         self.member_timeout = 80     # cycles unheard before a member is dropped
         self.hub_timeout = 5         # cycles without MAP before an election
         self.quantum = 8             # data frames per deficit-round-robin turn
-        self.data_frame = frame_cost(L.LINK_OVERHEAD + 256 + 37)   # 322
+        self.data_link = DATA_LINK   # link bytes of a full data frame (308)
+        # r7.2 link adaptation (bpsk_adapt.AdaptConfig); only the hub's
+        # setting matters: it chooses every link's modulation. Default from
+        # BPSK_MODULATION in the environment, so the flowgraph needs no new
+        # parameter.
+        self.modulation = env_modulation()   # auto | bpsk | qpsk
+        self.qpsk_enter_db, self.qpsk_exit_db = env_thresholds()
         self.relay_limit = 2.0       # relay queue, in cycles of downlink airtime
         self.cw_min, self.cw_max = 2, 32
         self.lambda_guess = 2 * (32768 + 8192 + 16384)
@@ -237,6 +293,14 @@ class MacConfig(object):
                 raise TypeError('unknown MAC parameter %s' % key)
             setattr(self, key, val)
         self.cycle = int(self.cycle) // 32 * 32
+        self.adapt = AD.AdaptConfig(mode=self.modulation,
+                                    enter_db=self.qpsk_enter_db,
+                                    exit_db=self.qpsk_exit_db)
+
+    def data_frame_cost(self, mod):
+        """Byte-equivalents of one full data frame at mod (DRR quantum):
+        322 DBPSK, 168 pi/4-DQPSK."""
+        return frame_cost(self.data_link, mod)
 
     def slot_len(self, payload_bytes, guard=None, preamble=None):
         """Samples of a slot whose burst carries payload_bytes after UPHDR."""
@@ -295,6 +359,9 @@ class _Member(object):
         self.snr = None
         self.level = None
         self.bursts = 0
+        self.ul = None               # LinkAdapt, set by the hub
+        self.dl = None
+        self.dl_cnt = None           # last (qok, qbad) the member reported
 
 
 class Mac(object):
@@ -325,7 +392,12 @@ class Mac(object):
                           grants_rx=0, frames_up=0, frames_down=0,
                           bytes_up=0, bytes_down=0, notme=0,
                           g_relayed=0, g_drop=0, g_nack_rx=0, g_repaired=0,
-                          g_gone=0)
+                          g_gone=0, qpsk_tx=0, qpsk_rx=0, qpsk_bad=0,
+                          mod_changes=0, map_slip=0)
+        # r7.2: what this node measures on the downlink, kept across hubs.
+        self.dl_snr = None           # smoothed Es/N0 of every frame heard
+        self.dl_qok = 0              # pi/4-DQPSK frames decoded (wraps)
+        self.dl_qbad = 0             # ... and lost (header fine, CRC not)
         # r7.1: recent reliable group frames, kept in every role so that a
         # member that becomes hub can answer repair requests at once.
         self.gcache = GR.GroupCache()
@@ -489,6 +561,9 @@ class Mac(object):
         self.not_listed = 0
         self.last_err = None
         self.election_deadline = None
+        self.ul_mod = P.MOD_BPSK     # r7.2: as the hub last told us
+        self.dl_mod = P.MOD_BPSK
+        self.ul_snr = None           # our uplink as the hub measures it
 
     def _reset_hub(self):
         self.members = {}
@@ -506,6 +581,8 @@ class Mac(object):
         self.hub_new_flag = True
         self.listen_at = None
         self.listen_end = None
+        self._burst = None           # (addr, uphdr sync, slot length)
+        self.group_mod = P.MOD_BPSK
 
     def _become_hub(self, i_now, reason=''):
         self._retune(True)
@@ -545,15 +622,31 @@ class Mac(object):
 
     # ------------------------------------------------------------- receive
     def on_rx_frame(self, sync, raw, now, meta=None):
+        meta = meta or {}
+        mod = meta.get('mod', P.MOD_BPSK)
         try:
             frm = L.parse(raw)
         except L.BadFrame:
             self.stats['rx_bad'] += 1
+            if mod == P.MOD_QPSK:
+                self.stats['qpsk_bad'] += 1
+                self._qpsk_count(sync, None, False, now)
             return
+        if mod == P.MOD_QPSK:
+            self.stats['qpsk_rx'] += 1
+            self._qpsk_count(sync, frm['src'], True, now)
+        if self.role != ROLE_HUB and meta.get('snr_db') is not None:
+            # Quick to believe a drop, slow to believe a recovery.
+            s = float(meta['snr_db'])
+            if self.dl_snr is None:
+                self.dl_snr = s
+            else:
+                a = 0.3 if s < self.dl_snr - 2.0 else 0.1
+                self.dl_snr += a * (s - self.dl_snr)
         ftype = frm['type']
         if self.role == ROLE_HUB:
             if ftype == L.FT_UPHDR:
-                self._hub_uphdr(frm, sync, meta or {}, now)
+                self._hub_uphdr(frm, sync, meta, now)
             elif ftype == L.FT_MAP:
                 self._hub_heard_map(frm)
             elif ftype == L.FT_GROUP:
@@ -589,6 +682,28 @@ class Mac(object):
             self.stats['bytes_down'] += len(raw)
             if self.app is not None:
                 self.app.mac_rx(frm, now)
+
+    def _qpsk_count(self, sync, src, ok, now):
+        """A pi/4-DQPSK frame decoded (ok) or lost: the loss guard's input.
+
+        Member: every frame on the downlink counts, whoever it was for - it
+        is this node's receiver that is being measured. Hub: a frame belongs
+        to the member whose UPHDR opened the burst it came in.
+        """
+        if self.role != ROLE_HUB:
+            if ok:
+                self.dl_qok = (self.dl_qok + 1) & 0xFFFF
+            else:
+                self.dl_qbad = (self.dl_qbad + 1) & 0xFFFF
+            return
+        b = self._burst
+        if b is None or not 0 <= sync - b[1] <= b[2]:
+            return
+        if src is not None and src != b[0]:
+            return
+        m = self.members.get(b[0])
+        if m is not None and m.ul is not None:
+            m.ul.add_frames(1 if ok else 0, 0 if ok else 1, now)
 
     # --------------------------------------------------------- hub: RX
     def _uplink_cycle(self):
@@ -639,6 +754,8 @@ class Mac(object):
                 self._log('ranging burst from %d refused: not in roster' % addr)
                 return
             m = self.members[addr] = _Member(addr, self._uplink_cycle())
+            m.ul = AD.LinkAdapt(self.cfg.adapt, now, overhear=False)
+            m.dl = AD.LinkAdapt(self.cfg.adapt, now, overhear=True)
             self.stats['admitted'] += 1
             self._log('node %d joined (timing error %s samples)'
                       % (addr, err if err is not None else '?'))
@@ -652,6 +769,7 @@ class Mac(object):
         m.bursts += 1
         m.snr = meta.get('snr_db')
         m.level = meta.get('level_db')
+        self._adapt_report(m, u, meta, k, sync, now)
         if err is not None:
             m.err = err
         if u['flags'] & UF_LEAVING:
@@ -673,6 +791,58 @@ class Mac(object):
             fb[0] |= FB_TIMING
             fb[1] = u['rseq']
             fb[2] = err
+
+    def _adapt_report(self, m, u, meta, k, sync, now):
+        """Feed one burst's measurements into the member's two LinkAdapts."""
+        # Only a granted slot carries pi/4-DQPSK frames (contention and
+        # ranging bursts are DBPSK), so only its frames are attributed.
+        rec = self.grant_log.get(k)
+        self._burst = None
+        if u['slot'] == SLOT_GRANT and rec is not None \
+                and m.addr in rec['slots']:
+            self._burst = (m.addr, sync, rec['slots'][m.addr][1])
+        m.ul.add_snr(meta.get('snr_db'), now)
+        if u['dl_snr'] is not None:
+            m.dl.add_snr(u['dl_snr'], now, alpha=1.0)
+        cnt = (u['dl_qok'], u['dl_qbad'])
+        if m.dl_cnt is not None:
+            dok = (cnt[0] - m.dl_cnt[0]) & 0xFFFF
+            dbad = (cnt[1] - m.dl_cnt[1]) & 0xFFFF
+            if dok + dbad < 0x8000:      # else a restart, not 32k frames
+                m.dl.add_frames(dok, dbad, now)
+        m.dl_cnt = cnt
+
+    def _adapt_all(self, now):
+        """Re-decide every member's modulations; once per MAP."""
+        for a, m in self.members.items():
+            for d, ad in (('up', m.ul), ('down', m.dl)):
+                if ad.update(now):
+                    self.stats['mod_changes'] += 1
+                    # Tell the member in the next MAP even if it has not
+                    # transmitted (the flags ride on a feedback entry).
+                    self.fb_pending.setdefault(a, [0, m.rseq, 0])
+                    self._log('node %d %slink now %s (%s)'
+                              % (a, d, P.MOD_NAME[ad.mod], ad.why))
+                    self._evt(e='mac_mod', peer=a, dir=d,
+                              mod=P.MOD_NAME[ad.mod], why=ad.why)
+        g = P.MOD_QPSK if self.members and all(
+            m.dl.mod == P.MOD_QPSK for m in self.members.values()) \
+            else P.MOD_BPSK
+        if g != self.group_mod:
+            self.group_mod = g
+            self._log('broadcast frames now %s' % P.MOD_NAME[g])
+
+    def _dl_mod(self, dst):
+        """Payload modulation of a downlink frame for dst."""
+        if dst == L.BROADCAST:
+            return self.group_mod
+        m = self.members.get(dst)
+        return m.dl.mod if m is not None and m.dl is not None \
+            else P.MOD_BPSK
+
+    def _dl_cost(self, link_len, dst=None):
+        return frame_cost(link_len, self._dl_mod(
+            L.BROADCAST if dst is None else dst))
 
     def _hub_heard_map(self, frm):
         """Another hub's MAP, heard while listening on f_down."""
@@ -701,8 +871,8 @@ class Mac(object):
                 self.app.mac_rx(frm, now)
             return
         if dst in self.members:
-            limit = self.cfg.relay_limit * self.cfg.cycle / P.SAMPLES_PER_BYTE
-            cost = frame_cost(len(raw))
+            limit = self._relay_limit()
+            cost = self._dl_cost(len(raw), dst)
             if self.relay_bytes + cost > limit:
                 self.stats['relay_drop'] += 1
                 return
@@ -720,7 +890,7 @@ class Mac(object):
 
     def _relay_group(self, raw, key=None):
         """Queue a broadcast frame for the downlink, once."""
-        cost = frame_cost(len(raw))
+        cost = self._dl_cost(len(raw), L.BROADCAST)
         if self.relay_bytes + cost > self._relay_limit():
             self.stats['g_drop'] += 1
             return False
@@ -810,12 +980,14 @@ class Mac(object):
         self.tx_done_to = max(self.tx_done_to, i_to)
         return items
 
-    def _stream_item(self, raw, kind='stream'):
-        data = P.phy_frame(raw) + P.fill(PAD)
+    def _stream_item(self, raw, kind='stream', mod=P.MOD_BPSK):
+        data = P.phy_segs(raw, mod) + [(P.fill(PAD), P.MOD_BPSK)]
         item = {'start': self.tx_cursor, 'data': data, 'syncs': [P.DELAY],
-                'frames': [raw], 'kind': kind}
-        self.tx_cursor += len(data) * P.SAMPLES_PER_BYTE
+                'frames': [raw], 'mods': [mod], 'kind': kind}
+        self.tx_cursor += frame_cost(len(raw), mod) * P.SAMPLES_PER_BYTE
         self.tx_busy_until = self.tx_cursor
+        if mod == P.MOD_QPSK:
+            self.stats['qpsk_tx'] += 1
         return item
 
     def _hub_tx(self, i_to, now):
@@ -829,6 +1001,7 @@ class Mac(object):
             if self.tx_cursor >= nmap:
                 if self.tx_cursor > nmap:
                     # Should not happen: frames never cross a MAP boundary.
+                    self.stats['map_slip'] += 1
                     self.n_next = (self.tx_cursor + C - 1) // C
                     continue
                 if self.n_next == self.listen_at:
@@ -837,7 +1010,8 @@ class Mac(object):
                     span = self.cfg.listen_cycles * C
                     items.append({'start': self.tx_cursor, 'data': b'',
                                   'syncs': [], 'frames': [],
-                                  'kind': 'silence', 'samples': span})
+                                  'kind': 'silence', 'samples': span,
+                                  'mods': []})
                     self.tx_cursor += span
                     self.tx_busy_until = self.tx_cursor
                     self.n_next += self.cfg.listen_cycles
@@ -857,9 +1031,9 @@ class Mac(object):
                 self.n_next += 1
                 continue
             room = (nmap - self.tx_cursor) // P.SAMPLES_PER_BYTE
-            raw = self._dl_next(room, now)
-            if raw is not None:
-                items.append(self._stream_item(raw))
+            nxt = self._dl_next(room, now)
+            if nxt is not None:
+                items.append(self._stream_item(nxt[0], mod=nxt[1]))
                 continue
             # Nothing to send: fill up to the end of this call (nothing new
             # can turn up before the next one) or the next MAP.
@@ -867,27 +1041,38 @@ class Mac(object):
                 // P.SAMPLES_PER_BYTE
             nfill = max(1, min(room, max(FILL_STEP, want)))
             items.append({'start': self.tx_cursor, 'data': P.fill(nfill),
-                          'syncs': [], 'frames': [], 'kind': 'fill'})
+                          'syncs': [], 'frames': [], 'mods': [],
+                          'kind': 'fill'})
             self.tx_cursor += nfill * P.SAMPLES_PER_BYTE
             self.tx_busy_until = self.tx_cursor
         return items
 
     def _dl_next(self, room, now):
-        """Next downlink frame that fits in room bytes, or None."""
+        """Next downlink frame that fits in room bytes: (raw, mod) or None.
+
+        A relayed frame is costed again at its destination's modulation now:
+        the link may have changed since it was queued.
+        """
         order = ('relay', 'own') if self.dl_toggle else ('own', 'relay')
         for src in order:
             if src == 'relay':
-                if self.relay_q and self.relay_q[0][2] <= room:
-                    raw, dst, cost, _ = self.relay_q.pop(0)
+                if not self.relay_q:
+                    continue
+                raw, dst, cost, _ = self.relay_q[0]
+                mod = self._dl_mod(dst)
+                if frame_cost(len(raw), mod) <= room:
+                    self.relay_q.pop(0)
                     self.relay_bytes -= cost
                     self.stats['relayed'] += 1
                     self.dl_toggle = not self.dl_toggle
-                    return raw
+                    return raw, mod
             elif self.app is not None:
-                frames = self.app.mac_pull(room, now, max_frames=1)
+                frames = self.app.mac_pull(room, now, max_frames=1,
+                                           cost=self._dl_cost)
                 if frames:
                     raw = frames[0]
                     ftype, dst, _ = L.peek(raw)
+                    mod = self._dl_mod(dst)
                     m = self.members.get(dst)
                     if m is not None:
                         m.owed = self._uplink_cycle()
@@ -898,10 +1083,10 @@ class Mac(object):
                         try:
                             frm = L.parse(raw)
                         except L.BadFrame:
-                            return raw
+                            return raw, mod
                         self.gcache.put(raw, frm)
                         self.app.mac_rx(frm, now)
-                    return raw
+                    return raw, mod
         return None
 
     def _irw_due(self, k):
@@ -912,6 +1097,7 @@ class Mac(object):
         cfg = self.cfg
         C, G, Pre = cfg.cycle, cfg.guard, cfg.preamble
         k = n + self.lead
+        self._adapt_all(now)
         # Members unheard for too long go; so does anything older in the log.
         k_now = self._uplink_cycle()
         for addr in [a for a, m in self.members.items()
@@ -922,7 +1108,7 @@ class Mac(object):
                     if cyc_diff(k % 65536, c) > 16]:
             del self.grant_log[old]
 
-        layout = []                  # (addr, kind, off, length)
+        layout = []                  # (addr, kind, off, length, mod)
         off = 0
         ms_len = cfg.slot_len(cfg.cont_bytes)
         if (self.listen_at is not None
@@ -935,12 +1121,12 @@ class Mac(object):
             if off + ms_len > C:
                 break
             minislots.append(off)
-            layout.append((L.BROADCAST, G_CONT, off, ms_len))
+            layout.append((L.BROADCAST, G_CONT, off, ms_len, 0))
             off += ms_len
         irw = None
         if self._irw_due(k) and off + cfg.irw_len <= C:
             irw = (off, cfg.irw_len)
-            layout.append((L.BROADCAST, G_RANGE, off, cfg.irw_len))
+            layout.append((L.BROADCAST, G_RANGE, off, cfg.irw_len, 0))
             off += cfg.irw_len
 
         # Payload bytes per member for cycle k, by purpose. Bulk is granted
@@ -996,11 +1182,14 @@ class Mac(object):
                   and k - m.last_grant >= cfg.maint_period):
                 take(a, cfg.maint_bytes, 1)
         # Bulk, deficit round-robin in whole frames, minus what the relay
-        # queue already owes the downlink (backpressure).
-        frame = cfg.data_frame
+        # queue already owes the downlink (backpressure). r7.2: a member's
+        # frames cost what they cost at its uplink modulation, and the
+        # backlog it reports is counted at that modulation too.
+        frame = {a: cfg.data_frame_cost(self.members[a].ul.mod)
+                 for a in order}
         squeeze = max(0, self.relay_bytes * P.SAMPLES_PER_BYTE - C)
         budget = space - squeeze
-        frames_left = {a: -(-need[a][1] // frame) for a in order}
+        frames_left = {a: -(-need[a][1] // frame[a]) for a in order}
         progress = True
         while progress:
             progress = False
@@ -1009,12 +1198,12 @@ class Mac(object):
                 if nfr <= 0:
                     continue
                 overhead = 0 if a in alloc else slot_over
-                fit = (budget - overhead) // (frame * P.SAMPLES_PER_BYTE)
+                fit = (budget - overhead) // (frame[a] * P.SAMPLES_PER_BYTE)
                 nfr = min(nfr, fit)
                 if nfr <= 0:
                     continue
                 before = space
-                if take(a, nfr * frame, 2):
+                if take(a, nfr * frame[a], 2):
                     budget -= before - space
                     frames_left[a] -= nfr
                     progress = True
@@ -1029,7 +1218,7 @@ class Mac(object):
             m = self.members[a]
             kind = (G_DATA if hi + bulk > 0
                     else (G_ACK if owes[a] else G_MAINT))
-            layout.append((a, kind, off, ln))
+            layout.append((a, kind, off, ln, m.ul.mod))
             slots[a] = (k * C + off, ln, kind)
             m.granted[k % 65536] = (hi, bulk)
             m.last_grant = k
@@ -1037,7 +1226,7 @@ class Mac(object):
         extra = 0
         while off + ms_len <= C and extra < cfg.extra_minislots:
             minislots.append(off)
-            layout.append((L.BROADCAST, G_CONT, off, ms_len))
+            layout.append((L.BROADCAST, G_CONT, off, ms_len, 0))
             off += ms_len
             extra += 1
         rec = {'slots': slots,
@@ -1045,10 +1234,18 @@ class Mac(object):
         if irw is not None:
             rec['irw'] = (k * C + irw[0], irw[1])
         self.grant_log[k % 65536] = rec
-        for addr, kind, o, ln in layout:
-            grants_out.append((addr, kind, o, ln))
+        for g in layout:
+            grants_out.append(g)
         pending = list(self.fb_pending.items())
-        fb = [(a, f[0], f[1], f[2]) for a, f in pending[:MAX_MAP_FEEDBACK]]
+        fb = []
+        for a, f in pending[:MAX_MAP_FEEDBACK]:
+            m = self.members.get(a)
+            flags, snr = f[0], None
+            if m is not None:
+                flags |= (FB_UL_QPSK if m.ul.mod == P.MOD_QPSK else 0) | (
+                    FB_DL_QPSK if m.dl.mod == P.MOD_QPSK else 0)
+                snr = m.ul.snr
+            fb.append((a, flags, f[1], f[2], snr))
         # More bursts than one MAP can answer: the rest go in the next one.
         self.fb_pending = dict(pending[MAX_MAP_FEEDBACK:])
         flags = 1 if n - self.hub_start < cfg.irw_boot else 0
@@ -1135,9 +1332,10 @@ class Mac(object):
         if mp['members'] != hub.get('members_prev'):
             hub['members_prev'] = list(mp['members'])
             self._evt(e='mac_members', members=self.online())
-        for addr, flags, rseq, err in mp['feedback']:
+        for addr, flags, rseq, err, snr in mp['feedback']:
             if addr == self.my_addr:
                 self._feedback(flags, rseq, err, hub_addr)
+                self._mod_feedback(flags, snr)
         self._timeouts(mp['n'])
         self._schedule(mp, sync, now)
 
@@ -1157,6 +1355,8 @@ class Mac(object):
         self.scheduled = []
         self.lam = self._lam_store.get(hub_addr, self.cfg.lambda_guess)
         self.rseq = (self.rseq + 1) & 0xFF
+        self.ul_mod = self.dl_mod = P.MOD_BPSK     # a new hub starts DBPSK
+        self.ul_snr = None
         self.cont_wait = self.range_wait = None
         self.range_skip = 0
         self.backoff = None
@@ -1191,6 +1391,16 @@ class Mac(object):
             self._lam_store[hub_addr] = self.lam
             if self.admitted and abs(err) > 2:
                 self._save_state()
+
+    def _mod_feedback(self, flags, snr):
+        ul = P.MOD_QPSK if flags & FB_UL_QPSK else P.MOD_BPSK
+        dl = P.MOD_QPSK if flags & FB_DL_QPSK else P.MOD_BPSK
+        if snr is not None:
+            self.ul_snr = snr
+        if (ul, dl) != (self.ul_mod, self.dl_mod):
+            self.ul_mod, self.dl_mod = ul, dl
+            self._evt(e='mac_mod', peer=self.hub['addr'], dir='self',
+                      up=P.MOD_NAME[ul], down=P.MOD_NAME[dl])
 
     def _timeouts(self, n):
         if self.cont_wait is not None and cyc_diff(n, self.cont_wait) > 0:
@@ -1229,15 +1439,19 @@ class Mac(object):
                 self._range(mp, to_tx, floor)
         if not self.admitted:
             return
-        for addr, kind, off, ln in mine:
+        for addr, kind, off, ln, mod in mine:
             self.stats['grants_rx'] += 1
+            if mod not in P.BITS_PER_SYM:
+                # A modulation this node does not have (a later revision):
+                # the slot is sized in byte-equivalents, so DBPSK frames fit.
+                mod = P.MOD_BPSK
             self._add_burst(to_tx(cycle_base + off), kind, SLOT_GRANT, k,
-                            slot_payload(ln, G, Pre), floor)
+                            slot_payload(ln, G, Pre), floor, mod=mod)
         # Contention: backlog, nothing granted ahead, and the hub has not had
         # a report it could act on.
         if not minis or self.cont_wait is not None or self.app is None:
             return
-        hi, bulk = self.app.mac_backlog(now)
+        hi, bulk = self.app.mac_backlog(now, cost=self._ul_cost)
         if hi + bulk <= 0:
             self.backoff = None
             return
@@ -1253,7 +1467,7 @@ class Mac(object):
             return
         i = self.backoff
         self.backoff = None
-        _, _, off, ln = minis[i]
+        _, _, off, ln, _ = minis[i]
         slot_no = 1 + [g for g in mp['grants'] if g[1] == G_CONT].index(minis[i])
         self._add_burst(to_tx(cycle_base + off), G_CONT, slot_no, k,
                         slot_payload(ln, G, Pre), floor)
@@ -1285,13 +1499,19 @@ class Mac(object):
     def _slot_len(self, payload, G, Pre):
         return self.cfg.slot_len(payload, guard=G, preamble=Pre)
 
-    def _add_burst(self, j, kind, slot, k, payload, floor, sub=0):
+    def _ul_cost(self, link_len, dst=None):
+        """Uplink frame cost at the modulation the hub last granted."""
+        return frame_cost(link_len, self.ul_mod)
+
+    def _add_burst(self, j, kind, slot, k, payload, floor, sub=0,
+                   mod=P.MOD_BPSK):
         if j < floor:
             self.stats['late'] += 1
             self.late_flag = True
             return
         self.scheduled.append({'j': int(round(j)), 'kind': kind, 'slot': slot,
-                               'k': k, 'payload': payload, 'sub': sub})
+                               'k': k, 'payload': payload, 'sub': sub,
+                               'mod': mod})
         self.scheduled.sort(key=lambda b: b['j'])
 
     # ------------------------------------------------------- member: TX
@@ -1306,11 +1526,17 @@ class Mac(object):
                 self.late_flag = True
                 continue
             frames = []
+            # The grant carries the modulation for this burst (r7.2);
+            # ul_mod, for the backlog report, follows the MAP feedback.
+            mod = b.get('mod', P.MOD_BPSK)
+
+            def cost(n, dst=None, _m=mod):
+                return frame_cost(n, _m)
             if b['kind'] != G_RANGE and self.app is not None and b['payload']:
-                frames = self.app.mac_pull(b['payload'], now)
+                frames = self.app.mac_pull(b['payload'], now, cost=cost)
             hi = bulk = 0
             if self.app is not None:
-                hi, bulk = self.app.mac_backlog(now)
+                hi, bulk = self.app.mac_backlog(now, cost=self._ul_cost)
             flags = 0
             if b['kind'] == G_RANGE:
                 flags |= UF_RANGING
@@ -1324,16 +1550,22 @@ class Mac(object):
             up = L.build(L.FT_UPHDR, hub['addr'], self.my_addr, 0, 0,
                          pack_uphdr(flags, b['k'], b['slot'], self.rseq, hi,
                                     bulk, hub['addr'], hub['term'],
-                                    b.get('sub', 0)),
+                                    b.get('sub', 0), self.dl_snr,
+                                    self.dl_qok, self.dl_qbad),
                          0, b['j'] & 0xFF)
-            stream, offs = P.burst_layout([up] + frames, preamble=hub['P'],
-                                          pad=PAD, post=POST)
-            items.append({'start': b['j'], 'data': stream,
-                          'syncs': [o * P.SAMPLES_PER_BYTE + P.DELAY
-                                    for o in offs],
-                          'frames': [up] + frames, 'kind': 'burst',
+            segs, offs = P.burst_layout(
+                [up] + [(f, mod) for f in frames], preamble=hub['P'],
+                pad=PAD, post=POST)
+            items.append({'start': b['j'], 'data': segs,
+                          'syncs': [o + P.DELAY for o in offs],
+                          'frames': [up] + frames,
+                          'mods': [P.MOD_BPSK] + [mod] * len(frames),
+                          'kind': 'burst',
                           'grant': KIND_NAME.get(b['kind'])})
-            self.tx_busy_until = b['j'] + P.burst_samples(len(stream))
+            if mod == P.MOD_QPSK:
+                self.stats['qpsk_tx'] += len(frames)
+            self.tx_busy_until = b['j'] + P.burst_samples(
+                P.segs_samples(segs))
             self.reported = (hi, bulk)
             self.report_k = b['k']
             self.late_flag = False
@@ -1356,13 +1588,23 @@ class Mac(object):
                          str(a): {'err': m.err, 'snr': m.snr, 'level': m.level,
                                   'hi': m.hi, 'bulk': m.bulk,
                                   'bursts': m.bursts,
-                                  'heard': self._uplink_cycle() - m.last_heard}
+                                  'heard': self._uplink_cycle() - m.last_heard,
+                                  'up': m.ul.state(), 'down': m.dl.state()}
                          for a, m in list(self.members.items())},
+                     group_mod=P.MOD_NAME[self.group_mod],
+                     modulation=self.cfg.modulation,
                      relay_q=len(self.relay_q), relay_bytes=self.relay_bytes,
                      gcache=len(self.gcache))
         elif self.hub is not None:
             s.update(cycle=self.hub.get('n'), lead=self.hub['L'],
                      C=self.hub['C'], admitted=self.admitted, lam=self.lam,
                      last_err=self.last_err, cw=self.cw,
-                     scheduled=len(self.scheduled))
+                     scheduled=len(self.scheduled),
+                     up={'mod': P.MOD_NAME[self.ul_mod],
+                         'snr': None if self.ul_snr is None
+                         else round(self.ul_snr, 1)},
+                     down={'mod': P.MOD_NAME[self.dl_mod],
+                           'snr': None if self.dl_snr is None
+                           else round(self.dl_snr, 1),
+                           'qok': self.dl_qok, 'qbad': self.dl_qbad})
         return s

@@ -114,6 +114,21 @@ def main():
             return 1
         hub = hub[0]
         a, b = [x for x in PORTS if x != hub]
+        print('\n--- r7.2 modulation through the real block', flush=True)
+
+        def all_qpsk():
+            mem = mac(hub).get('members', {})
+            return len(mem) == 2 and all(
+                v['up']['mod'] == 'QPSK' and v['down']['mod'] == 'QPSK'
+                for v in mem.values())
+        ok = wait(all_qpsk, 20)
+        mem = mac(hub).get('members', {})
+        check('both members pi/4-DQPSK up and down (%s)' % {
+            k: (v['up']['mod'], v['up']['snr'], v['down']['mod'],
+                v['down']['snr']) for k, v in mem.items()}, ok)
+        ok = wait(lambda: (mac(a).get('up') or {}).get('mod') == 'QPSK'
+                  and (mac(a).get('down') or {}).get('mod') == 'QPSK', 10)
+        check('and the member knows it (MAP feedback)', ok)
         print('\n--- chat and a file through the HTTP API', flush=True)
         r = api(a, '/api/send', {'text': 'hello through gnuradio', 'to': b})
         mid = r.get('id')
@@ -144,6 +159,12 @@ def main():
         intact = os.path.exists(path) and open(path, 'rb').read() == data
         check('25 kB file member -> hub delivered and intact (%.1f s)'
               % (time.time() - t1), ok and intact)
+        st = mac(hub).get('stats', {})
+        check('pi/4-DQPSK frames both ways through GNU Radio (%d sent, %d '
+              'received at the hub, %d lost to CRC)' % (
+                  st.get('qpsk_tx', 0), st.get('qpsk_rx', 0),
+                  st.get('qpsk_bad', 0)),
+              st.get('qpsk_tx', 0) > 20 and st.get('qpsk_rx', 0) > 20)
 
         # A node that falls behind real time underflows its TX stream in the
         # air (as a Pluto would): its loop latency steps by a chunk, and

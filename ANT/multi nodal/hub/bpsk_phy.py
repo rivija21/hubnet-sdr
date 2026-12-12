@@ -1,4 +1,4 @@
-"""DBPSK burst modem for r7, in numpy - no GNU Radio import.
+"""DBPSK / pi/4-DQPSK burst modem for r7.2, in numpy - no GNU Radio import.
 
 The r5.4 receive chain (FLL, symbol sync, Costas loop) needs a continuous
 carrier to stay locked. On the r7 uplink several members take turns in short
@@ -6,20 +6,43 @@ bursts, each with its own carrier offset, timing phase and level, so this
 module replaces both ends of the data path with a modem that acquires on every
 frame:
 
-  * Modulator / StreamModulator: bytes -> complex samples, GNU Radio
-    generic_mod conventions (MSB first, y[n] = x[n] XOR y[n-1], symbol 2y-1,
-    root-raised cosine, alpha 0.35, 4 samples per symbol).
-  * Receiver: matched-filtered samples -> (sync index, link frame, SNR, CFO).
-    Differential detection: d[t] = x[t] x*[t-4] carries the data bit as its
-    sign and the carrier offset as a constant rotation, so there is no loop to
-    pull in and a frame can be decoded from its first symbol.
+  * Modulator / StreamModulator: (bytes, modulation) segments -> complex
+    samples. Root-raised cosine, alpha 0.35, 4 samples per symbol, 250 ksym/s
+    at 1 MS/s.
+  * Receiver: matched-filtered samples -> (sync index, link frame, payload
+    modulation, SNR, CFO). Differential detection: d[t] = x[t] x*[t-4]
+    carries the data as a phase step and the carrier offset as a constant
+    rotation, so there is no loop to pull in and a frame can be decoded from
+    its first symbol.
 
-A PHY frame is GNU Radio's header_format_default layout:
+r7.2: two modulations, one phase accumulator
+--------------------------------------------
+Every symbol is a phase STEP in units of pi/4 from the symbol before it:
 
-    [ access code 8 B ][ len 2 B ][ len 2 B ][ link frame, len bytes ]
+    DBPSK        1 bit / symbol    bit b      -> step 4b      (0 or pi)
+    pi/4-DQPSK   2 bits / symbol   dibit a,b  -> step 1, 3, 7, 5 for
+                                                 00, 01, 10, 11 (Gray)
+
+A pi/4-DQPSK step is always an odd multiple of pi/4: the signal never
+passes through zero (lower envelope swing into the PA than plain QPSK) and
+the receiver decides on the QUADRANT of d[t]: first bit = Im < 0, second
+bit = Re < 0. The phase carries straight on across segments, so DBPSK and
+pi/4-DQPSK symbols mix freely in one frame or one continuous downlink.
+
+PHY frame (r7.2):
+
+    [ access code 8 B, DBPSK ][ hdr 2 B ][ hdr 2 B, DBPSK ][ link frame, MOD ]
+
+    hdr = mod (2 bits, 0 = DBPSK, 1 = pi/4-DQPSK) << 14 | length (14 bits),
+    sent twice and checked equal. Detection, sync and the header are always
+    DBPSK: only the payload changes, so every receiver finds every frame and
+    learns how to read it.
 
 The sync index of a frame is the sample index at which its first access-code
-symbol peaks. It is the only timing quantity the MAC uses (SPEC_r7 section 3.3).
+symbol peaks. It is the only timing quantity the MAC uses (SPEC_r7 3.3).
+
+Airtime is counted in BPSK byte-equivalents of 32 samples (SAMPLES_PER_BYTE):
+a pi/4-DQPSK payload byte costs half of one.
 """
 
 import struct
@@ -30,17 +53,28 @@ SPS = 4
 ALPHA = 0.35
 NTAPS = 11 * SPS + 1                 # 45; GNU Radio rounds 11*sps up to odd
 DELAY = (NTAPS - 1) // 2             # 22 samples, peak of an isolated pulse
-SAMPLES_PER_BYTE = 8 * SPS           # 32
+SAMPLES_PER_BYTE = 8 * SPS           # 32: the airtime unit (one DBPSK byte)
 TX_PEAK = 0.7                        # target 99.9th-percentile amplitude
+
+MOD_BPSK, MOD_QPSK = 0, 1
+MOD_NAME = {MOD_BPSK: 'BPSK', MOD_QPSK: 'QPSK'}
+BITS_PER_SYM = {MOD_BPSK: 1, MOD_QPSK: 2}
 
 ACCESS_CODE = ('1010110011011101101001001110001011110010100011000010000011111100')
 CODE_BITS = np.array([int(c) for c in ACCESS_CODE], dtype=np.uint8)
 CODE_BYTES = np.packbits(CODE_BITS).tobytes()
 CODE_LEN = len(CODE_BITS)            # 64
-HDR_BITS = 32                        # two copies of the 16-bit length
+HDR_BITS = 32                        # two copies of the 16-bit mod|length
 PHY_OVERHEAD = len(CODE_BYTES) + 4   # 12 bytes in front of every link frame
 FILL = bytes([0xC0, 0xAF])           # r5.4 preamble / filler pattern
 MAX_LEN = 1200                       # longest link frame the receiver accepts
+LEN_MASK = 0x3FFF
+START_PHASE = 4                      # bursts start at phase pi (r7 waveform)
+
+
+def spb(mod):
+    """Samples per payload byte: 32 (DBPSK) or 16 (pi/4-DQPSK)."""
+    return 8 * SPS // BITS_PER_SYM[mod]
 
 
 def rrc_taps(sps=SPS, alpha=ALPHA, ntaps=NTAPS):
@@ -75,15 +109,41 @@ def _tx_scale():
 
 TX_TAPS = (H * _tx_scale()).astype(np.float32)
 RX_TAPS = (H / np.sqrt(np.sum(H ** 2))).astype(np.float32)
+_PHASORS = np.exp(1j * np.pi * np.arange(8) / 4.0).astype(np.complex64)
+_QSTEP = np.array([1, 3, 7, 5], dtype=np.int64)     # dibit 00, 01, 10, 11
 
 
 # ---------------------------------------------------------------- framing
+def _segs(data):
+    """Bytes (DBPSK) or a list of (bytes, mod) segments."""
+    if isinstance(data, (bytes, bytearray, memoryview)):
+        return [(bytes(data), MOD_BPSK)]
+    return [(bytes(b), int(m)) for b, m in data]
+
+
+def phy_header(n, mod=MOD_BPSK):
+    if n > MAX_LEN or n <= 0:
+        raise ValueError('link frame length %d out of range' % n)
+    v = (int(mod) << 14) | n
+    return CODE_BYTES + struct.pack('!HH', v, v)
+
+
+def phy_segs(link, mod=MOD_BPSK):
+    """One PHY frame as segments: DBPSK code and header, payload in mod.
+
+    A pi/4-DQPSK payload of odd length is followed by one pi/4-DQPSK filler
+    byte (16 samples), so that every frame ends on a 32-sample boundary and
+    its airtime is a whole number of byte-equivalents (airtime()).
+    """
+    segs = [(phy_header(len(link), mod), MOD_BPSK), (bytes(link), int(mod))]
+    if mod == MOD_QPSK and len(link) % 2:
+        segs.append((FILL[:1], MOD_QPSK))
+    return segs
+
+
 def phy_frame(link):
-    """Access code + length header + link frame."""
-    n = len(link)
-    if n > MAX_LEN:
-        raise ValueError('link frame too long for the PHY: %d' % n)
-    return CODE_BYTES + struct.pack('!HH', n, n) + bytes(link)
+    """A DBPSK PHY frame as bytes (r7 layout; header mod field = 0)."""
+    return phy_header(len(link), MOD_BPSK) + bytes(link)
 
 
 def fill(n):
@@ -92,79 +152,155 @@ def fill(n):
 
 
 def frame_bytes(link_len):
-    """On-air bytes of one frame, PHY header included (no pad)."""
+    """On-air bytes of one DBPSK frame, PHY header included (no pad)."""
     return PHY_OVERHEAD + link_len
 
 
-def burst_layout(frames, preamble, pad=2, post=2):
-    """Byte stream of a burst and the byte offset of every frame's code.
+def airtime(link_len, mod=MOD_BPSK):
+    """Byte-equivalents (32 samples) of one frame, PHY header included."""
+    return PHY_OVERHEAD + -(-link_len * spb(mod) // SAMPLES_PER_BYTE)
 
-    frames: link frames (bytes). Returns (stream, [offsets]).
+
+def frame_samples(link_len, mod=MOD_BPSK):
+    """Samples of one frame (phy_segs), PHY header included, no pad."""
+    return airtime(link_len, mod) * SAMPLES_PER_BYTE
+
+
+def segs_samples(segs):
+    return sum(len(b) * spb(m) for b, m in _segs(segs))
+
+
+# ------------------------------------------------- error-rate model (theory)
+def _log_i0(z):
+    z = np.asarray(z, np.float64)
+    small = np.log(np.i0(np.minimum(z, 30.0)))
+    zz = np.maximum(z, 1.0)
+    big = zz - 0.5 * np.log(2 * np.pi * zz) + np.log1p(
+        1 / (8 * zz) + 9 / (128 * zz * zz))
+    return np.where(z < 30.0, small, big)
+
+
+def _marcum_q1(a, b):
+    x = np.linspace(b, b + 14.0, 2801)
+    f = x * np.exp(-(x * x + a * a) / 2.0 + _log_i0(a * x))
+    return float(np.sum((f[1:] + f[:-1]) * 0.5 * np.diff(x)))
+
+
+def ber(es_n0_db, mod=MOD_BPSK):
+    """Bit error rate of differential detection in AWGN, at Es/N0 in dB.
+
+    DBPSK: 0.5 exp(-Es/N0). pi/4-DQPSK, Gray mapped (Eb = Es/2):
+    Q1(a, b) - 0.5 I0(ab) exp(-(a^2 + b^2)/2), a, b = sqrt(2 Eb/N0 (1 -+
+    1/sqrt 2)) (Proakis). test_phy checks the modem against both.
     """
-    out = bytearray(fill(preamble))
+    g = 10.0 ** (es_n0_db / 10.0)
+    if mod == MOD_BPSK:
+        return 0.5 * float(np.exp(-g))
+    gb = g / 2.0
+    a = np.sqrt(2 * gb * (1 - 1 / np.sqrt(2)))
+    b = np.sqrt(2 * gb * (1 + 1 / np.sqrt(2)))
+    pb = _marcum_q1(a, b) - 0.5 * float(np.exp(_log_i0(a * b)
+                                               - (a * a + b * b) / 2))
+    return min(0.5, max(0.0, pb))
+
+
+def frame_loss(es_n0_db, link_len, mod=MOD_BPSK):
+    """Probability that one frame is lost (any payload or header bit wrong).
+
+    The access code tolerates 4 errors and is ignored here.
+    """
+    ok = (1 - ber(es_n0_db, MOD_BPSK)) ** HDR_BITS \
+        * (1 - ber(es_n0_db, mod)) ** (8 * link_len)
+    return 1.0 - ok
+
+
+def burst_layout(frames, preamble, pad=2, post=2):
+    """Segments of a burst and the SAMPLE offset of every frame's code.
+
+    frames: link frames, each bytes (DBPSK) or (bytes, mod). The preamble,
+    pads and postamble are DBPSK filler. Returns (segs, [sample offsets]).
+    """
+    segs = [(fill(preamble), MOD_BPSK)]
     offs = []
-    for i, link in enumerate(frames):
+    at = preamble * SAMPLES_PER_BYTE
+    for i, fr in enumerate(frames):
+        link, mod = (fr, MOD_BPSK) if isinstance(fr, (bytes, bytearray)) \
+            else (bytes(fr[0]), int(fr[1]))
         if i:
-            out += fill(pad)
-        offs.append(len(out))
-        out += phy_frame(link)
-    out += fill(post)
-    return bytes(out), offs
+            segs.append((fill(pad), MOD_BPSK))
+            at += pad * SAMPLES_PER_BYTE
+        offs.append(at)
+        segs.extend(phy_segs(link, mod))
+        at += frame_samples(len(link), mod)
+    if post:
+        segs.append((fill(post), MOD_BPSK))
+    return segs, offs
 
 
-def burst_samples(nbytes):
-    """Samples a burst of nbytes occupies, tails included."""
-    return nbytes * SAMPLES_PER_BYTE + NTAPS - 1
+def burst_samples(nsamples):
+    """Samples a burst of nsamples (symbol part) occupies, tails included."""
+    return nsamples + NTAPS - 1
 
 
 # -------------------------------------------------------------- modulator
-def _symbols(data, state):
+def _steps(data, mod):
     bits = np.unpackbits(np.frombuffer(bytes(data), dtype=np.uint8))
-    if len(bits) == 0:
-        return np.zeros(0, np.float32), state
-    y = np.bitwise_xor.accumulate(np.concatenate(([state], bits)))[1:]
-    return (2.0 * y.astype(np.float32) - 1.0), int(y[-1])
+    if mod == MOD_BPSK:
+        return bits.astype(np.int64) * 4
+    pairs = bits.reshape(-1, 2).astype(np.int64)
+    return _QSTEP[pairs[:, 0] * 2 + pairs[:, 1]]
+
+
+def _symbols(segs, state):
+    parts = [_steps(b, m) for b, m in _segs(segs) if len(b)]
+    if not parts:
+        return np.zeros(0, np.complex64), state
+    k = (state + np.cumsum(np.concatenate(parts))) % 8
+    return _PHASORS[k], int(k[-1])
+
+
+def _shape(sym):
+    z = np.zeros(len(sym) * SPS, np.complex64)
+    z[::SPS] = sym
+    return (np.convolve(z.real, TX_TAPS)
+            + 1j * np.convolve(z.imag, TX_TAPS)).astype(np.complex64)
 
 
 class Modulator(object):
-    """Bursts: bytes -> one complete waveform, tails included.
+    """Bursts: segments -> one complete waveform, tails included.
 
-    The symbol for bit b of byte k peaks at sample 32*k + 4*b + DELAY of the
-    returned array, so a frame whose code starts at byte offset o has its sync
-    index at start + 32*o + DELAY.
+    Symbol s of the burst peaks at sample 4*s + DELAY of the returned array,
+    so a frame whose code starts at sample offset o has its sync index at
+    start + o + DELAY.
     """
 
     @staticmethod
-    def burst(data):
-        sym, _ = _symbols(data, 0)
-        z = np.zeros(len(sym) * SPS, np.float32)
-        z[::SPS] = sym
-        return np.convolve(z, TX_TAPS).astype(np.complex64)
+    def burst(segs):
+        sym, _ = _symbols(segs, START_PHASE)
+        return _shape(sym)
 
 
 class StreamModulator(object):
-    """Continuous carrier: push bytes, get exactly 32 samples per byte back.
+    """Continuous carrier: push segments, get exactly their samples back.
 
     The pulse tails that spill past the end of one push are added to the start
-    of the next, and the differential state carries over, so the output is one
-    unbroken waveform however it is cut.
+    of the next, and the phase carries over, so the output is one unbroken
+    waveform however it is cut.
     """
 
     def __init__(self):
-        self.state = 0
-        self.tail = np.zeros(NTAPS - 1, np.float32)
+        self.state = START_PHASE
+        self.tail = np.zeros(NTAPS - 1, np.complex64)
 
-    def push(self, data):
-        sym, self.state = _symbols(data, self.state)
+    def push(self, segs):
+        sym, self.state = _symbols(segs, self.state)
         n = len(sym) * SPS
         if n == 0:
             return np.zeros(0, np.complex64)
-        z = np.zeros(n, np.float32)
-        z[::SPS] = sym
-        y = np.convolve(z, TX_TAPS)
+        y = _shape(sym)
         y[:NTAPS - 1] += self.tail
         self.tail = y[n:].copy()
-        return y[:n].astype(np.complex64)
+        return y[:n]
 
 
 def matched_filter(x):
@@ -193,6 +329,17 @@ class StreamFilter(object):
 # --------------------------------------------------------------- receiver
 _P = (1.0 - 2.0 * CODE_BITS.astype(np.float32))      # bit 0 -> +1, bit 1 -> -1
 _SPAN = SPS * (CODE_LEN - 1)                          # 252: code symbols 0..63
+_PAY = CODE_LEN + HDR_BITS                            # first payload symbol
+
+
+def decide(dd, mod):
+    """Hard decisions from CFO-corrected differential products."""
+    if mod == MOD_BPSK:
+        return (np.real(dd) < 0).astype(np.uint8)
+    bits = np.empty(2 * len(dd), np.uint8)
+    bits[0::2] = np.imag(dd) < 0
+    bits[1::2] = np.real(dd) < 0
+    return bits
 
 
 class Receiver(object):
@@ -200,8 +347,9 @@ class Receiver(object):
 
     process(x, i0) takes contiguous blocks (x[0] has absolute index i0) and
     returns a list of dicts: sync (absolute index), data (link frame bytes),
-    snr_db, cfo_hz, level_db. A frame is reported once all of its samples have
-    arrived, so it may come out one block after it started.
+    mod (payload modulation), snr_db, cfo_hz, level_db. A frame is reported
+    once all of its samples have arrived, so it may come out one block after
+    it started.
     """
 
     KEEP = SPS * (CODE_LEN + HDR_BITS + 8 * MAX_LEN) + 4096
@@ -216,8 +364,8 @@ class Receiver(object):
         self.base = None            # absolute index of buf[0]
         self.scan = None            # next absolute sync index to examine
         self.pending = []           # (sync, phase) waiting for more samples
-        self.stats = dict(detections=0, frames=0, code_reject=0,
-                          header_reject=0, dropped_pending=0,
+        self.stats = dict(detections=0, frames=0, frames_qpsk=0,
+                          code_reject=0, header_reject=0, dropped_pending=0,
                           discontinuities=0)
 
     def reset(self):
@@ -289,8 +437,14 @@ class Receiver(object):
                 self._candidate(out, self.scan + k, np.angle(c[k]))
         self.scan = max(self.scan, next_scan)
 
-    def _sym_positions(self, t, nsym, phase):
-        """Sample positions (absolute) of nsym symbols from sync t, tracked."""
+    def _sym_positions(self, t, nsym, phase, mod=MOD_BPSK):
+        """Sample positions (absolute) of nsym symbols from sync t, tracked.
+
+        The tracker compares the sample before, on and after the current
+        timing in windows of 64 symbols every track_every symbols; in a
+        pi/4-DQPSK payload the metric is |Re| + |Im| of the corrected
+        differential product (both axes carry data).
+        """
         pos = t + SPS * np.arange(nsym)
         if nsym <= self.track_every or self.track_every <= 0:
             return pos
@@ -299,23 +453,25 @@ class Receiver(object):
         start = self.track_every
         while start < nsym:
             stop = min(nsym, start + 64)
+            q = mod == MOD_QPSK and start >= _PAY
             best, best_m = 0, -1.0
             for delta in (-1, 0, 1):
                 p = pos[start:stop] + delta - base
                 if p[0] - SPS < 0 or p[-1] >= len(buf):
                     continue
-                m = float(np.mean(np.abs(np.real(
-                    buf[p] * np.conj(buf[p - SPS]) * rot))))
+                dd = buf[p] * np.conj(buf[p - SPS]) * rot
+                m = float(np.mean(np.abs(np.real(dd))
+                                  + (np.abs(np.imag(dd)) if q else 0.0)))
                 if m > best_m:
                     best, best_m = delta, m
             pos[start:] += best
             start += self.track_every
         return pos
 
-    def _bits(self, pos, phase, prev=None):
-        """Hard decisions at symbol positions pos (absolute).
+    def _diff(self, pos, phase, prev=None):
+        """CFO-corrected differential products at symbol positions pos.
 
-        prev: position of the symbol before pos[0]; each decision uses the
+        prev: position of the symbol before pos[0]; each product uses the
         actual previous position, which differs from pos - 4 by one sample
         where the timing tracker stepped.
         """
@@ -324,8 +480,11 @@ class Receiver(object):
         q = np.empty_like(p)
         q[0] = (p[0] - SPS) if prev is None else (prev - base)
         q[1:] = p[:-1]
-        dd = buf[p] * np.conj(buf[q]) * np.exp(-1j * phase)
-        return (np.real(dd) < 0).astype(np.uint8), dd
+        return buf[p] * np.conj(buf[q]) * np.exp(-1j * phase)
+
+    def _bits(self, pos, phase, prev=None, mod=MOD_BPSK):
+        dd = self._diff(pos, phase, prev)
+        return decide(dd, mod), dd
 
     def _candidate(self, out, t, phase):
         bits, _ = self._bits(t + SPS * np.arange(CODE_LEN), phase)
@@ -340,33 +499,40 @@ class Receiver(object):
         end = self.base + len(self.buf)
         keep = []
         for t, phase in self.pending:
-            need_hdr = t + SPS * (CODE_LEN + HDR_BITS)
+            need_hdr = t + SPS * _PAY
             if need_hdr >= end:
                 keep.append((t, phase))
                 continue
-            hb, _ = self._bits(t + SPS * np.arange(CODE_LEN,
-                                                   CODE_LEN + HDR_BITS),
-                               phase)
-            hdr = np.packbits(hb).tobytes()
-            n1, n2 = struct.unpack('!HH', hdr)
-            if n1 != n2 or n1 == 0 or n1 > MAX_LEN:
+            hb, _ = self._bits(t + SPS * np.arange(CODE_LEN, _PAY), phase)
+            v1, v2 = struct.unpack('!HH', np.packbits(hb).tobytes())
+            mod, n1 = v1 >> 14, v1 & LEN_MASK
+            if v1 != v2 or mod not in BITS_PER_SYM or n1 == 0 \
+                    or n1 > MAX_LEN:
                 self.stats['header_reject'] += 1
                 continue
-            nsym = CODE_LEN + HDR_BITS + 8 * n1
-            pos = self._sym_positions(t, nsym, phase)
+            nsym = _PAY + 8 * n1 // BITS_PER_SYM[mod]
+            pos = self._sym_positions(t, nsym, phase, mod)
             if pos[-1] >= end:
                 keep.append((t, phase))
                 continue
-            bits, dd = self._bits(pos[CODE_LEN + HDR_BITS:], phase,
-                                  prev=pos[CODE_LEN + HDR_BITS - 1])
+            bits, dd = self._bits(pos[_PAY:], phase, prev=pos[_PAY - 1],
+                                  mod=mod)
             data = np.packbits(bits).tobytes()
-            re = np.abs(np.real(dd))
-            sig = float(np.mean(re)) ** 2
-            noise = 2.0 * float(np.mean(np.imag(dd) ** 2)) + 1e-30
+            if mod == MOD_QPSK:
+                # Rotate every product onto the positive real axis by its
+                # decided step (an odd multiple of pi/4), then measure.
+                ideal = (np.sign(np.real(dd)) + 1j * np.sign(np.imag(dd))) \
+                    / np.sqrt(2.0)
+                z = dd * np.conj(ideal)
+                self.stats['frames_qpsk'] += 1
+            else:
+                z = dd * np.sign(np.real(dd))
+            sig = float(np.mean(np.real(z))) ** 2
+            noise = 2.0 * float(np.mean(np.imag(z) ** 2)) + 1e-30
             snr = 10.0 * np.log10(max(2.0 * sig / noise, 1e-3))
             lvl = float(np.mean(np.abs(self.buf[pos - self.base]) ** 2))
             self.stats['frames'] += 1
-            out.append({'sync': int(t), 'data': data,
+            out.append({'sync': int(t), 'data': data, 'mod': int(mod),
                         'snr_db': round(float(snr), 2),
                         'cfo_hz': round(float(phase) * self.fs
                                         / (2 * np.pi * SPS), 1),
